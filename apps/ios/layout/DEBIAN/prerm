@@ -1,0 +1,5 @@
+#!/var/jb/bin/sh
+set -eu
+if [ "$1" = remove ]; then
+    /var/jb/usr/bin/uicache -u /var/jb/Applications/DSHLocal.app
+fi

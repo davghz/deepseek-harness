@@ -1,0 +1,9 @@
+"loading" = "正在启动 DSH Local";
+"retry" = "重试";
+"launch" = "无法启动 Harness。请检查工作区和 node26 软件包";
+"timeout" = "连接 Harness 超时。请尝试重新启动";
+"exit" = "本地 Harness 进程已停止。请重新启动以恢复连接";
+"page" = "无法加载本地页面。请尝试重新连接";
+"open" = "在浏览器中打开";
+"cancel" = "取消";
+"external" = "在浏览器中打开此链接？";

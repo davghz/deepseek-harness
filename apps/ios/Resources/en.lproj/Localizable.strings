@@ -1,0 +1,9 @@
+"loading" = "Starting DSH Local";
+"retry" = "Try again";
+"launch" = "Couldn’t start Harness. Check the workspace and the node26 package.";
+"timeout" = "Harness took too long to connect. Try starting it again.";
+"exit" = "The local Harness process stopped. Restart it to reconnect.";
+"page" = "The local page couldn’t load. Try reconnecting.";
+"open" = "Open in browser";
+"cancel" = "Cancel";
+"external" = "Open this link in your browser?";

@@ -1,0 +1,3 @@
+#!/var/jb/bin/sh
+echo 'DSH Local does not include pnpm plugin management.' >&2
+exit 2

@@ -1,0 +1,19 @@
+#!/var/jb/bin/sh
+set -eu
+here=$(CDPATH= cd -P "${0%/*}" && pwd -P)
+node=/var/jb/usr/lib/node26
+compat="$node/libios-posix-compat.dylib"
+if [ ! -x "$node/node" ] || [ ! -r "$compat" ]; then
+    echo 'DSH Local needs the rootless node26 package.' >&2
+    exit 1
+fi
+case ":${DYLD_INSERT_LIBRARIES:-}:" in
+    *:"$compat":*) ;;
+    *) export DYLD_INSERT_LIBRARIES="$compat${DYLD_INSERT_LIBRARIES:+:$DYLD_INSERT_LIBRARIES}" ;;
+esac
+# A child fork normally inherits execArgv, including this prefix.
+if [ "${1:-}" = --single-threaded ] && [ "${2:-}" = --expose-internals ] &&
+   [ "${3:-}" = --require ] && [ "${4:-}" = "$here/ios.cjs" ]; then
+    shift 4
+fi
+exec "$node/node" --single-threaded --expose-internals --require "$here/ios.cjs" "$@"

@@ -1,0 +1,337 @@
+#import "DSHController.h"
+#import "DSHHost.h"
+#import <WebKit/WebKit.h>
+#import <unistd.h>
+
+static NSString *const Home = @"/var/mobile/Library/Application Support/DSHLocal";
+static NSString *const Connection = @"dshConnection";
+
+@interface DSHController () <DSHHostDelegate, WKNavigationDelegate, WKScriptMessageHandler>
+@end
+
+@implementation DSHController {
+    DSHHost *_host;
+    WKWebView *_browser;
+    NSURL *_entry;
+    UIView *_cover;
+    UIActivityIndicatorView *_spinner;
+    UILabel *_message;
+    UIButton *_retry;
+    NSTimer *_timeout;
+    BOOL _foreground;
+    BOOL _restartPending;
+    BOOL _reloadPending;
+    BOOL _loaded;
+    BOOL _mounted;
+    BOOL _connected;
+    BOOL _picker;
+    NSString *_failure;
+    int _failureCode;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    _cover = [[UIView alloc] initWithFrame:self.view.bounds];
+    _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _cover.backgroundColor = UIColor.systemBackgroundColor;
+    [self.view addSubview:_cover];
+
+    _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+    _spinner.accessibilityLabel = NSLocalizedString(@"loading", nil);
+    _spinner.isAccessibilityElement = YES;
+    _message = [UILabel new];
+    _message.numberOfLines = 0;
+    _message.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _message.adjustsFontForContentSizeCategory = YES;
+    _message.textColor = UIColor.labelColor;
+    _message.textAlignment = NSTextAlignmentCenter;
+    _retry = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *config = UIButtonConfiguration.filledButtonConfiguration;
+    config.title = NSLocalizedString(@"retry", nil);
+    config.buttonSize = UIButtonConfigurationSizeLarge;
+    _retry.configuration = config;
+    [_retry addTarget:self action:@selector(retry) forControlEvents:UIControlEventTouchUpInside];
+
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [_cover addSubview:scroll];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_spinner, _message, _retry]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.alignment = UIStackViewAlignmentCenter;
+    stack.spacing = 20;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [scroll addSubview:stack];
+    UILayoutGuide *safe = _cover.safeAreaLayoutGuide;
+    UILayoutGuide *area = scroll.contentLayoutGuide;
+    NSLayoutConstraint *fit = [area.heightAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.heightAnchor];
+    fit.priority = UILayoutPriorityDefaultLow;
+    NSLayoutConstraint *width = [stack.widthAnchor constraintEqualToAnchor:area.widthAnchor constant:-48];
+    width.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
+        [area.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
+        [area.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.heightAnchor],
+        [stack.centerXAnchor constraintEqualToAnchor:area.centerXAnchor],
+        [stack.centerYAnchor constraintEqualToAnchor:area.centerYAnchor],
+        [stack.topAnchor constraintGreaterThanOrEqualToAnchor:area.topAnchor constant:20],
+        [stack.widthAnchor constraintLessThanOrEqualToConstant:400],
+        [stack.widthAnchor constraintLessThanOrEqualToAnchor:area.widthAnchor constant:-48],
+        [_retry.heightAnchor constraintGreaterThanOrEqualToConstant:44], width, fit
+    ]];
+    [self start];
+}
+
+- (void)record:(NSString *)stage code:(int)code {
+    NSDictionary *state = @{
+        @"stage": stage, @"code": @(code), @"appPID": @(getpid()), @"hostPID": @(_host.pid),
+        @"rendered": @(_mounted), @"connected": @(_connected), @"workspaces": @(_picker),
+        @"authenticated": @(_loaded)
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:state options:0 error:nil];
+    [data writeToFile:[Home stringByAppendingPathComponent:@"status.json"] atomically:YES];
+}
+
+- (void)showLoading {
+    _cover.hidden = NO;
+    _message.hidden = YES;
+    _retry.hidden = YES;
+    [_spinner startAnimating];
+}
+
+- (void)watchStartup {
+    [_timeout invalidate];
+    if (!_foreground || _failure || _cover.hidden) return;
+    __weak DSHController *weakSelf = self;
+    _timeout = [NSTimer scheduledTimerWithTimeInterval:90 repeats:NO block:^(NSTimer *timer) {
+        [weakSelf fail:@"timeout" code:ETIMEDOUT];
+    }];
+}
+
+- (void)start {
+    _restartPending = NO;
+    _failure = nil;
+    _loaded = _mounted = _connected = _picker = NO;
+    [self showLoading];
+    NSString *path = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Runtime"];
+    _host = [[DSHHost alloc] initWithRuntime:path home:Home];
+    _host.delegate = self;
+    int code = [_host start];
+    if (code) {
+        [self fail:@"launch" code:code];
+        return;
+    }
+    [self record:@"starting" code:0];
+    [self watchStartup];
+}
+
+- (void)detachPage {
+    _browser.navigationDelegate = nil;
+    [_browser.configuration.userContentController removeScriptMessageHandlerForName:Connection];
+    [_browser stopLoading];
+    [_browser removeFromSuperview];
+    _browser = nil;
+    _entry = nil;
+    _reloadPending = NO;
+    _loaded = _mounted = _connected = _picker = NO;
+}
+
+- (void)fail:(NSString *)key code:(int)code {
+    if (_failure) return;
+    _failure = key;
+    _failureCode = code;
+    [_timeout invalidate];
+    [self detachPage];
+    [_host stop];
+    _cover.hidden = NO;
+    [_spinner stopAnimating];
+    _message.text = NSLocalizedString(key, nil);
+    _message.hidden = NO;
+    _retry.hidden = NO;
+    [self record:key code:code];
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _message);
+}
+
+- (void)retry {
+    if (!_failure) return;
+    [self showLoading];
+    // A failed launch can still be closing its session files.
+    if (_host.pid) _restartPending = YES;
+    else [self start];
+}
+
+- (void)host:(DSHHost *)host didExit:(int)code {
+    if (host != _host) return;
+    if (_restartPending) [self start];
+    else if (!_failure) [self fail:@"exit" code:code];
+    else [self record:_failure code:_failureCode];
+}
+
+- (void)loadEntry {
+    // WebKit can discard both the renderer and its nonpersistent cookies.
+    // Start at this host's login URL and let it redirect to the clean page.
+    NSURLRequest *request = [NSURLRequest requestWithURL:_entry
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:40];
+    if (![_browser loadRequest:request]) [self fail:@"page" code:WKErrorWebViewInvalidated];
+}
+
+- (void)host:(DSHHost *)host offeredEntry:(NSURL *)url {
+    if (host != _host || _failure) return;
+    _entry = url;
+    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    NSString *file = [NSBundle.mainBundle pathForResource:@"Connection" ofType:@"js"];
+    NSString *js = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
+    if (!js.length) {
+        [self fail:@"page" code:ENOENT];
+        return;
+    }
+    WKUserScript *monitor = [[WKUserScript alloc] initWithSource:js
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
+    [config.userContentController addUserScript:monitor];
+    [config.userContentController addScriptMessageHandler:self name:Connection];
+    _browser = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
+    _browser.navigationDelegate = self;
+    _browser.allowsLinkPreview = NO;
+    _browser.opaque = NO;
+    _browser.backgroundColor = UIColor.systemBackgroundColor;
+    _browser.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    _browser.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view insertSubview:_browser belowSubview:_cover];
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_browser.topAnchor constraintEqualToAnchor:safe.topAnchor],
+        [_browser.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
+        [_browser.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [_browser.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor]
+    ]];
+    [self record:@"loading" code:0];
+    [self loadEntry];
+}
+
+- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
+    decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+    NSURL *target = action.request.URL;
+    if (webView == _browser && action.targetFrame && (DSHIsOrigin(target, _entry.port) ||
+        (!action.targetFrame.mainFrame && [target.scheme isEqualToString:@"about"]))) {
+        decide(WKNavigationActionPolicyAllow);
+        return;
+    }
+    decide(WKNavigationActionPolicyCancel);
+    if (webView != _browser || action.navigationType != WKNavigationTypeLinkActivated ||
+        ![target.scheme isEqualToString:@"https"] || !target.host.length || target.user || target.password ||
+        self.presentedViewController) return;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"external", nil)
+        message:target.host preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"cancel", nil)
+        style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"open", nil)
+        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [UIApplication.sharedApplication openURL:target options:@{} completionHandler:nil];
+        }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)webView:(WKWebView *)view decidePolicyForNavigationResponse:(WKNavigationResponse *)navigation
+    decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
+    if (view != _browser) { decide(WKNavigationResponsePolicyCancel); return; }
+    if (navigation.forMainFrame) {
+        NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigation.response;
+        if (![response isKindOfClass:NSHTTPURLResponse.class] || !DSHIsOrigin(response.URL, _entry.port) ||
+            response.statusCode < 200 || response.statusCode >= 400) {
+            decide(WKNavigationResponsePolicyCancel);
+            [self fail:@"page" code:[response isKindOfClass:NSHTTPURLResponse.class] ? (int)response.statusCode : -1];
+            return;
+        }
+    }
+    decide(WKNavigationResponsePolicyAllow);
+}
+
+- (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
+    if (_reloadPending || view != _browser || !DSHIsOrigin(view.URL, _entry.port)) return;
+    _loaded = !view.URL.query.length;
+    [self updateReadiness];
+}
+
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (_reloadPending || message.webView != _browser || !message.frameInfo.mainFrame ||
+        !DSHIsOrigin(message.frameInfo.request.URL, _entry.port)) return;
+    NSArray *state = message.body;
+    if (![state isKindOfClass:NSArray.class] || state.count != 3) return;
+    for (id value in state) if (![value isKindOfClass:NSNumber.class]) return;
+    _mounted = [state[0] boolValue];
+    _connected = [state[1] boolValue];
+    _picker = [state[2] boolValue];
+    [self updateReadiness];
+}
+
+- (void)updateReadiness {
+    if (_failure || !_browser) return;
+    if (_loaded && _mounted && _connected) {
+        [_timeout invalidate];
+        _cover.hidden = YES;
+        [_spinner stopAnimating];
+        [self record:@"ready" code:0];
+    } else {
+        [self record:_cover.hidden ? @"reconnecting" : @"loading" code:0];
+    }
+}
+
+- (void)reloadIfActive {
+    if (!_foreground || !_reloadPending) return;
+    _reloadPending = NO;
+    [self watchStartup];
+    [self loadEntry];
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    if (view != _browser || _reloadPending) return;
+    // Keep the same host and Web view. A second loss before
+    // navigation completes falls back to the explicit retry button.
+    if (!_loaded || !_entry) {
+        [self fail:@"page" code:WKErrorWebContentProcessTerminated];
+        return;
+    }
+    _loaded = _mounted = _connected = _picker = NO;
+    _reloadPending = YES;
+    [self showLoading];
+    [self record:@"recovering" code:WKErrorWebContentProcessTerminated];
+    [self reloadIfActive];
+}
+
+- (void)webView:(WKWebView *)view didFailNavigation:(WKNavigation *)nav withError:(NSError *)error {
+    if (_browser != view || error.code == NSURLErrorCancelled) return;
+    if ([error.domain isEqualToString:WKErrorDomain] && error.code == WKErrorWebContentProcessTerminated) {
+        [self webViewWebContentProcessDidTerminate:view];
+        return;
+    }
+    [self fail:@"page" code:(int)error.code];
+}
+
+- (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
+    [self webView:view didFailNavigation:nav withError:error];
+}
+
+- (void)resume {
+    _foreground = YES;
+    if (_reloadPending) [self reloadIfActive];
+    else [self watchStartup];
+}
+
+- (void)suspend {
+    _foreground = NO;
+    [_timeout invalidate];
+}
+
+- (void)shutdown {
+    [_timeout invalidate];
+    [self detachPage];
+    _host.delegate = nil;
+    [_host stop];
+    [self record:@"terminating" code:0];
+}
+@end
