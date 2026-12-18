@@ -19,7 +19,7 @@ DIST = ROOT / "packages"
 WORK = ROOT / "build"
 
 ID = "com.davghz.deepseekharness"
-VERSION = "0.3.0~rc.3-3"
+VERSION = "0.3.0~rc.3-4"
 DEB = DIST / f"{ID}_{VERSION}_iphoneos-arm64.deb"
 BUNDLE = Path("var/jb/Applications/DeepSeekHarness.app")
 
@@ -73,6 +73,7 @@ class NativeApp(unittest.TestCase):
     def test_launch_metadata_and_icons(self):
         self.assertEqual(self.info["CFBundleDisplayName"], "DeepSeek Harness")
         self.assertEqual(self.info["CFBundleIdentifier"], ID)
+        self.assertEqual(self.info["CFBundleVersion"], VERSION.rsplit("-", 1)[1])
         self.assertEqual(self.info["CFBundleExecutable"], self.binary.name)
         self.assertEqual(self.info["MinimumOSVersion"], "15.0")
         self.assertEqual(self.info["NSAppTransportSecurity"], {"NSAllowsLocalNetworking": True})

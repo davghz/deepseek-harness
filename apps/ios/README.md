@@ -33,10 +33,10 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-3_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-4_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-3), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-3_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-4), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-4_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
@@ -57,7 +57,9 @@ make test-installed
 
 With no work in progress and the workspace picker visible, run `python3 tests/app.py --lifecycle` to interrupt the host, force-quit and terminate the app, check cleanup and relaunch. The app writes only stages, codes, process IDs and readiness flags to `status.json` next to its workspace.
 
-After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,942,668-byte archive with SHA-256 `4ef30c349a99cfbb782c418bd7afc96bc188709a996edb3f32c6fc50da5fb463`.
+After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,942,412-byte archive with SHA-256 `5db3033612f09ee677b96e99152ba48b1a60465af475d4f51d26fd9a0507b2c4`.
+
+Revision 4 restores the compact Settings layout on iOS 15. Open **Settings**, swipe the tab strip to **Remote connection**, then go back to **Models** and open **Add model provider**. Only the tabs should scroll sideways. On the iPhone X at 375 CSS pixels, the dialog grew from 327 to 375 pixels and the options pane from 115 to 375. The configuration button and Close had a 10-pixel gap. The account card check used sample text with the shipped styles, without signing in.
 
 Revision 3 restores plain drafts longer than 512 lines in one pre-wrapped text node. To check recovery in a disposable workspace, paste a long multiline draft, reload the view and verify that all lines remain editable. Open the sidebar, search for a session and dismiss the search repeatedly. On WebKit 15 the workspace and sidebar opener should stay onscreen.
 
@@ -66,6 +68,6 @@ Revision 3 restores plain drafts longer than 512 lines in one pre-wrapped text n
 
 This directory maintains the single iOS port. It combines DSH Local’s locked runtime, English and Simplified Chinese UI, compact layout, WebKit recovery and session tests with the standalone app’s identity, dpkg registration, stricter login checks, automatic host restart, Safari syntax checks and lifecycle tests. The package and bundle ID are `com.davghz.deepseekharness`. The app lives at `/var/jb/Applications/DeepSeekHarness.app`.
 
-The build verifies 640 archives against the 647 entries in `runtime.lock`, then adapts the published 0.3.0-rc.3 CLI and Web assets. It checks 191 client scripts, converts 22 static blocks and five regex literals, and loads feature checks before Web boot. With the archives in the checkout’s `.cache/ios/npm`, run `make -B package OFFLINE=1` for a fresh build. Compare checksums within the same toolchain. The Mac and phone use different SDKs and signers.
+The build verifies 640 archives against the 647 entries in `runtime.lock`, then adapts the published 0.3.0-rc.3 CLI and Web assets. It checks 191 client scripts, converts 22 static blocks and five regex literals, and loads feature checks before Web boot. WebKit 15 ignores range syntax such as `(width<=767px)`. The build checks and converts 37 media queries across 20 bundles and three JavaScript media checks. Strict bounds move inward by 0.02 CSS pixels. On browsers without container queries, the preset label, appearance cards, model editor and task recommendations use viewport fallbacks. With the archives in the checkout’s `.cache/ios/npm`, run `make -B package OFFLINE=1` for a fresh build. Compare checksums within the same toolchain. The Mac and phone use different SDKs and signers.
 
 Use trusted workspaces. The app uses jailbreak entitlements and has no iOS process sandbox backend. The experimental node26 runtime runs single-threaded with internal loader access. Interactive PTYs, Sharp image processing, local Sherpa speech recognition and pnpm plugin management are unavailable. The WebKit tests check PDF script syntax only.

@@ -33,10 +33,10 @@ make test-package
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-3_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-4_iphoneos-arm64.deb
 ```
 
-如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-3)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-3_iphoneos-arm64.deb` 安装下载的软件包。
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-4)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-4_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
@@ -57,7 +57,9 @@ make test-installed
 
 确保没有任务正在运行，且工作区选择器可见，再执行 `python3 tests/app.py --lifecycle`。测试会中断主机进程，分别强制退出和终止应用，检查清理结果并重新启动。工作区旁的 `status.json` 只记录阶段、状态码、进程 ID 和就绪标志。
 
-迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,942,668 字节的相同归档，SHA-256 为 `4ef30c349a99cfbb782c418bd7afc96bc188709a996edb3f32c6fc50da5fb463`。
+迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,942,412 字节的相同归档，SHA-256 为 `5db3033612f09ee677b96e99152ba48b1a60465af475d4f51d26fd9a0507b2c4`。
+
+修订版 4 恢复了 iOS 15 上的紧凑设置布局。打开**设置**，横滑标签栏到**远程连接**，再回到**模型**并打开**添加模型提供商**。只有标签栏应能横向滚动。在视口宽度为 375 个 CSS 像素的 iPhone X 上，对话框宽度从 327 增至 375 像素，选项区宽度从 115 增至 375 像素。配置文件按钮和关闭按钮之间有 10 像素的间距。账号卡片测试使用应用自带的样式和示例文字，未登录账号。
 
 修订版 3 将超过 512 行的纯文本草稿恢复到同一个保留换行的文本节点中。在临时工作区粘贴较长的多行草稿，重新加载页面，检查每行文本是否仍可编辑。反复打开侧边栏、搜索会话并关闭搜索框。在 WebKit 15 上，工作区和侧边栏按钮都应留在屏幕内。
 
@@ -66,6 +68,6 @@ make test-installed
 
 本目录维护唯一的 iOS 移植版。它沿用 DSH Local 锁定的运行时、英文和简体中文界面、紧凑布局、WebKit 恢复机制和会话测试，整合独立版的应用标识、dpkg 注册、严格的登录检查、主机自动重启、Safari 语法检查和生命周期测试。包名和应用标识均为 `com.davghz.deepseekharness`，安装路径为 `/var/jb/Applications/DeepSeekHarness.app`。
 
-构建脚本根据 `runtime.lock` 中的 647 条记录校验 640 个归档，适配已发布的 0.3.0-rc.3 CLI 和网页资源。它会检查 191 个客户端脚本，转换 22 个静态块和五个正则表达式字面量，在网页启动前加载特性检测脚本。归档缓存到仓库的 `.cache/ios/npm` 后，可用 `make -B package OFFLINE=1` 重新构建。请在同一工具链下比较校验值。Mac 和手机使用不同的 SDK 和签名工具。
+构建脚本根据 `runtime.lock` 中的 647 条记录校验 640 个归档，适配已发布的 0.3.0-rc.3 CLI 和网页资源。它会检查 191 个客户端脚本，转换 22 个静态块和五个正则表达式字面量，在网页启动前加载特性检测脚本。WebKit 15 会忽略 `(width<=767px)` 等范围语法。构建脚本会检查并转换 20 个客户端包中的 37 条媒体查询和三处 JavaScript 媒体条件判断。严格不等式的边界向内偏移 0.02 个 CSS 像素。在不支持容器查询的浏览器中，预设标签、外观卡片、模型编辑器和任务推荐会改用视口宽度判断布局。归档缓存到仓库的 `.cache/ios/npm` 后，可用 `make -B package OFFLINE=1` 重新构建。请在同一工具链下比较校验值。Mac 和手机使用不同的 SDK 和签名工具。
 
 只使用可信的工作区。应用具备越狱权限，缺少 iOS 进程沙箱支持。实验性 node26 运行时以单线程模式运行并访问内部加载器。交互式 PTY、Sharp 图像处理、本地 Sherpa 语音识别和 pnpm 插件管理不可用。WebKit 测试对 PDF 脚本只检查语法。

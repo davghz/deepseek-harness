@@ -1,5 +1,6 @@
 /** Adapt the verified 0.3.0-rc.3 release artifacts. Every edit checks its input. */
 import assert from 'node:assert/strict'
+import { legacyRange } from './media.mjs'
 import { patchClients } from './webkit.mjs'
 import { join } from 'node:path'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
@@ -109,11 +110,49 @@ rewrite('dsh-client-ui-conversation/lib/client.js', src => {
 rewrite('dsh-client-ui-sidebar-right/lib/client.js', src => replace(src,
   'right:0;overflow:clip}', 'right:0;overflow:hidden;overflow:clip}'))
 
-// WebKit 15 lacks container queries. Respect the preset's compact breakpoint.
+// Keep the Files pane and Timeline decisions consistent with their CSS.
+rewrite('dsh-client-ui-sidebar-files/lib/client.js', src => {
+  const compact = legacyRange('width < 768px')
+  src = replace(src, 'const FULLSCREEN_QUERY=`(width < 768px)`', 'const FULLSCREEN_QUERY=`' + compact + '`')
+  return replace(src, 'window.matchMedia(`(width < 768px)`)', 'window.matchMedia(`' + compact + '`)')
+})
+rewrite('dsh-timeline/lib/client.js', src => replace(src,
+  'const SIDEBAR_AUTO_OPEN_QUERY=`(width > 768px)`',
+  'const SIDEBAR_AUTO_OPEN_QUERY=`' + legacyRange('width > 768px') + '`'))
+
+// Keep the container rules for newer WebKit. Reuse only these compact
+// declarations at phone widths on engines without container queries.
+function compact(src, pattern, width) {
+  const [rule, body] = src.match(pattern) ?? []
+  assert(body, 'Missing compact rule ' + pattern)
+  return replace(src, rule, rule + '@supports not (container-type:inline-size){@media(max-width:' + width + 'px){' + body + '}}')
+}
+
 rewrite('dsh-client-ui-agent-preset/lib/client.js', src => {
-  const [rule, label] = src.match(/@container \(width<=540px\)\{(\.\w+_label\{display:none\})\}/) ?? []
-  assert(rule, 'Missing compact preset style')
-  return replace(src, rule, rule + '@supports not (container-type:inline-size){@media(max-width:540px){' + label + '}}')
+  src = compact(src, /@container \(width<=540px\)\{(\.\w+_label\{display:none\})\}/, 540)
+  // The invisible centered tooltip would widen the entire options scroller.
+  const anchor = '.rtSEdW_iconButton:focus-visible:after{opacity:1}'
+  return replace(src, anchor, anchor + '@media(max-width:560px){.rtSEdW_iconButton:after{left:auto;right:0;transform:none}}')
+})
+rewrite('dsh-client-ui-schedule/lib/client.js', src => compact(src,
+  /@container \(width<=600px\)\{(\.t-XoWW_recommendationGrid\{grid-template-columns:minmax\(0,1fr\)\})\}/, 600))
+// Settings and the appearance card each inset both edges by 16px.
+rewrite('dsh-client-ui-theme/lib/client.js', src => compact(src,
+  /@container _8HJdBW_appearance \(width<=359px\)\{(\._8HJdBW_cubeRow\{grid-template-columns:minmax\(0,1fr\)\})\}/, 423))
+rewrite('dsh-client-ui-settings-models/lib/client.js', src => {
+  src = compact(src, /@container zGbnIq_model-row \(width<=440px\)\{((?:\.zGbnIq_[^{}]+\{[^{}]+\})+)\}/, 440)
+  // Keep both provider tabs and their equal-width sliding indicator inside the card.
+  const anchor = '.zGbnIq_addModes{flex-direction:column;align-items:flex-start;gap:8px;display:flex}'
+  return replace(src, anchor, anchor + '@media(max-width:560px){'
+    + '.zGbnIq_addModes [role=tablist]{box-sizing:border-box;width:100%;grid-auto-columns:minmax(0,1fr)}'
+    + '.zGbnIq_addModes [role=tab]{white-space:normal;overflow-wrap:break-word;height:auto;min-height:44px;padding:2px 6px}}')
+})
+rewrite('dsh-client-ui-settings-account/lib/client.js', src => {
+  // Leave a full line for the account link and let long names break inside the card.
+  const anchor = '.LcmJYa_bonusValue{justify-content:flex-end;align-items:center;gap:8px;display:flex}'
+  return replace(src, anchor, anchor + '@media(max-width:560px){'
+    + '.LcmJYa_card{flex-direction:column;align-items:stretch;gap:8px}'
+    + '.LcmJYa_identityCopy,.LcmJYa_accountInfo{overflow-wrap:break-word;overflow-wrap:anywhere}}')
 })
 
 patchClients(root)

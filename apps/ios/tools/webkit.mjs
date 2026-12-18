@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { inventory, lowerMedia } from './media.mjs'
 
 const raw = String.raw
 const frontend = 'dsh-web-frontend/dist'
@@ -88,17 +89,37 @@ export function patchClients(runtime) {
   const root = path.join(modules, '@deepseek-ai')
   const files = clients(root)
   assert.equal(files.length, 191, 'review changed client inventory')
-  for (const file of [...blocks.keys(), ...patterns.keys()]) assert(files.includes(file), file)
+  for (const file of [...blocks.keys(), ...patterns.keys(), ...inventory.keys()]) assert(files.includes(file), file)
+
+  const assets = path.join(root, frontend, 'assets')
+  for (const name of fs.readdirSync(assets).filter(name => name.endsWith('.css'))) {
+    const css = fs.readFileSync(path.join(assets, name), 'utf8')
+    assert.deepEqual(lowerMedia(css).ranges, [], 'review new standalone media ranges in ' + name)
+  }
 
   for (const file of files) {
     const dest = path.join(root, file)
     let source = fs.readFileSync(dest, 'utf8')
     const edits = []
+    const media = []
+    const ranges = []
     let count = 0
     const parse = (ecmaVersion) => acorn.parse(source, { ecmaVersion, sourceType: 'module' })
     // PDF contains the sole ES2024 /v literal. All other inputs must
     // already satisfy the ES2022 grammar. Reparse every edited output.
     walk.simple(parse(file === pdf ? 2024 : 2022), {
+      Property(node) {
+        if (typeof node.key.value !== 'string' || !node.key.value.endsWith('.css')) return
+        const body = node.value.properties?.find(p => p.key?.name === 'text')?.value.body
+        if (body?.type !== 'TemplateLiteral') return
+        const css = source.slice(body.start + 1, body.end - 1)
+        if (!css.includes('@media')) return
+        const lowered = lowerMedia(css)
+        if (!lowered.ranges.length) return
+        assert.equal(body.expressions.length, 0, 'dynamic responsive stylesheet in ' + file)
+        ranges.push(...lowered.ranges)
+        media.push([body, '`' + lowered.output + '`'])
+      },
       StaticBlock(node) {
         assert(source.startsWith('static{', node.start), file)
         // Private fields keep static execution order, lexical this and
@@ -116,6 +137,8 @@ export function patchClients(runtime) {
     })
     assert.equal(count, blocks.get(file) || 0, 'static block drift in ' + file)
     assert.equal(edits.length, count + Number(patterns.has(file)), 'regex drift in ' + file)
+    assert.equal(ranges.join(' '), inventory.get(file) ?? '', 'media query drift in ' + file)
+    edits.push(...media)
     if (!edits.length) continue
     let limit = source.length
     for (const [node, value] of edits.sort(([a], [b]) => b.start - a.start)) {
@@ -139,7 +162,7 @@ export function patchClients(runtime) {
   acorn.parse(polyfills, { ecmaVersion: 2021, sourceType: 'script' })
   fs.renameSync(path.join(runtime, 'webkit.js'), path.join(root, frontend, 'assets/ios.js'))
   fs.writeFileSync(index, html.replace(moduleTag, tag + '\n    ' + moduleTag))
-  console.log('Checked 191 clients, lowered 22 static blocks and 5 regexes for Safari')
+  console.log('Checked 191 clients, lowered 37 media queries, 22 static blocks and 5 regexes for Safari')
 }
 
 export { patterns, clients, blocks }

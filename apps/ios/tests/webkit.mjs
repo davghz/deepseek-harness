@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import vm from 'node:vm'
+import { lowerMedia } from '../tools/media.mjs'
 import { clients, patterns, blocks } from '../tools/webkit.mjs'
 
 const require = createRequire(import.meta.url)
@@ -23,11 +24,48 @@ assert(html.includes(tag) && html.indexOf(tag) < html.indexOf('<script type="mod
 const sidebar = fs.readFileSync(path.join(root, 'dsh-client-ui-sidebar-right/lib/client.js'), 'utf8')
 assert.match(sidebar, /right:0;overflow:hidden;overflow:clip\}[^{}]*:not\(\[data-sidebar-right-open\]\)/u)
 
+// WebKit 15 silently discards range queries. A syntactically valid client
+// can still show the 212px desktop rail inside a 327px Settings dialog.
+const untouched = `/* @media (width<=9px){} */.x{content:"@media (height>7px){"}`
+  + "@container card (width<=440px){.y{content:'@media (width<5px){'}}@media (hover:hover){}"
+assert.equal(lowerMedia(untouched).output, untouched)
+assert.throws(() => lowerMedia('@media (width<48em){}'), /unsupported media range/)
+assert.throws(() => lowerMedia('@media (width<768px) and (hover:hover){}'), /changed media query/)
+assert.equal(lowerMedia('@media (width<=767px){}@media (width<768px){}@media (height>=920px){}@media (width>767px){}').output,
+  '@media (max-width:767px){}@media (max-width:767.98px){}@media (min-height:920px){}@media (min-width:767.02px){}')
+
+const bundle = name => fs.readFileSync(path.join(root, 'dsh-' + name, 'lib/client.js'), 'utf8')
+const settings = bundle('client-ui-settings-general')
+const shell = settings.split('SettingsRoot.module.css":{text:context=>`')[1]?.split('`')[0]
+assert(shell)
+const compact = shell.split('@media (max-width:767px){')[1]
+assert(compact, 'Settings needs the WebKit 15 max-width breakpoint')
+assert.match(compact, /_panel\{[^}]*width:100%;max-width:none;height:100%\}/)
+assert.match(compact, /_navList\{[^}]*flex-direction:row;[^}]*overflow:auto hidden\}/)
+assert.match(compact, /_options\{padding:0 16px 24px\}/)
+assert.match(bundle('client-ui-settings-account'), /_card\{flex-direction:column;align-items:stretch;gap:8px\}/)
+const models = bundle('client-ui-settings-models')
+assert.match(models, /_addModes \[role=tablist\]\{[^}]*grid-auto-columns:minmax\(0,1fr\)/)
+const row = models.match(/@container [\w-]+_model-row \(width<=440px\)\{((?:[^{}]+\{[^{}]+\})+)\}/)
+assert(row && row[1].includes('_modelNameLabel{display:block}'))
+assert(models.includes('@supports not (container-type:inline-size){@media(max-width:440px){' + row[1] + '}}'))
+const filesPane = bundle('client-ui-sidebar-files')
+assert(filesPane.includes('const FULLSCREEN_QUERY=`(max-width:767.98px)`'))
+assert(filesPane.includes('window.matchMedia(`(max-width:767.98px)`)'))
+assert(bundle('timeline').includes('const SIDEBAR_AUTO_OPEN_QUERY=`(min-width:768.02px)`'))
+
 const files = clients(root)
+let responsive = 0
+let queries = 0
 assert.equal(files.length, 192)
 let fields = 0
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
+  assert(!/@media\b[^{}`"']*[<>][^{}`"']*\{/i.test(source), 'unconverted media range in ' + file)
+  assert(!/[`'"]\((?:width|height)\s*[<>]=?\s*\d+px\)[`'"]/.test(source), 'unconverted JS range in ' + file)
+  const countQueries = source.match(/@media \((?:min|max)-(?:width|height):[\d.]+px\)\{/g)?.length ?? 0
+  if (countQueries) responsive++
+  queries += countQueries
   const ast = acorn.parse(source, { ecmaVersion: 2022, sourceType: 'module' })
   let count = 0
   walk.simple(ast, {
@@ -44,6 +82,9 @@ for (const file of files) {
   if (patterns.has(file)) assert(source.includes(patterns.get(file)[1]), file)
 }
 assert.equal(fields, 22)
+assert.equal(queries, 37)
+assert.equal(responsive, 20)
+console.log('PASS compact Settings, model editor, 37 media queries across 20 bundles and 3 JS checks')
 
 // Compare native modern semantics against the shipped substitutions, including
 // global lastIndex, captures and the use of .test() in the goal plugin.
