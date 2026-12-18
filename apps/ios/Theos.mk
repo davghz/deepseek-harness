@@ -43,7 +43,7 @@ include $(THEOS_MAKE_PATH)/application.mk
 
 HOST_FLAGS := -target arm64-apple-ios15.0 -isysroot $(SYSROOT) -ISources -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-parameter
 
-build/host-test: tests/host.m Sources/DSHHost.m Sources/DSHHost.h
+build/host-test: tests/host.m Sources/DSHHost.m Sources/DSHHost.h Sources/DSHBrowser.m Sources/DSHBrowser.h
 	@mkdir -p build
-	$(TARGET_CC) $(HOST_FLAGS) tests/host.m Sources/DSHHost.m -framework Foundation -o $@
+	$(TARGET_CC) $(HOST_FLAGS) tests/host.m Sources/DSHHost.m Sources/DSHBrowser.m -framework Foundation -o $@
 	ldid -S $@

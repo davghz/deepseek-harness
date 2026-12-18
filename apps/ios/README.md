@@ -33,13 +33,15 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-4_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-5_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-4), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-4_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-5), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-5_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
+
+To sign in to DeepSeek, open the sidebar, tap the account menu and choose **Sign in**. The app opens the authorization page in the system browser (Safari by default). Keep Harness running so its local host can receive the callback. To stop, return to Harness and tap **Cancel**. Other external HTTPS links ask for confirmation.
 
 Choose a workspace and configure a provider under **Settings → Models**. The app stores sessions under `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`. It starts in the adjacent `Workspace` directory. The CLI at `/var/jb/usr/bin/dsh` defaults to `$HOME/.dsh` unless you set `DSH_HOME`.
 
@@ -57,7 +59,9 @@ make test-installed
 
 With no work in progress and the workspace picker visible, run `python3 tests/app.py --lifecycle` to interrupt the host, force-quit and terminate the app, check cleanup and relaunch. The app writes only stages, codes, process IDs and readiness flags to `status.json` next to its workspace.
 
-After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,942,412-byte archive with SHA-256 `5db3033612f09ee677b96e99152ba48b1a60465af475d4f51d26fd9a0507b2c4`.
+After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,943,904-byte archive with SHA-256 `87e1b7ccb34ed8b78ee243a606a6bdcfbdcb9c2de4545ffd81463edb6d8b7ab3`.
+
+Revision 5 handles the blank window the client opens while it requests authorization. On the iPhone X, tapping **Sign in** in a disposable profile put the host in `waiting-browser` and brought MobileSafari to the foreground. Returning to Harness and tapping **Cancel** changed the attempt to `cancelled` and cleared the destination. The test stopped before entering credentials or completing sign-in.
 
 Revision 4 restores the compact Settings layout on iOS 15. Open **Settings**, swipe the tab strip to **Remote connection**, then go back to **Models** and open **Add model provider**. Only the tabs should scroll sideways. On the iPhone X at 375 CSS pixels, the dialog grew from 327 to 375 pixels and the options pane from 115 to 375. The configuration button and Close had a 10-pixel gap. The account card check used sample text with the shipped styles, without signing in.
 

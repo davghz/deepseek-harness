@@ -1,17 +1,19 @@
 #import "DSHController.h"
 #import "DSHHost.h"
+#import "DSHBrowser.h"
 #import <WebKit/WebKit.h>
 #import <unistd.h>
 
 static NSString *const Home = @"/var/mobile/Library/Application Support/DeepSeekHarness";
 static NSString *const Connection = @"dshConnection";
 
-@interface DSHController () <DSHHostDelegate, WKNavigationDelegate, WKScriptMessageHandler>
+@interface DSHController () <DSHHostDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @end
 
 @implementation DSHController {
     DSHHost *_host;
     WKWebView *_browser;
+    WKWebView *_popup;
     NSURL *_entry;
     UIView *_cover;
     UIActivityIndicatorView *_spinner;
@@ -143,7 +145,15 @@ static NSString *const Connection = @"dshConnection";
     [self watchStartup];
 }
 
+- (void)discardPopup {
+    _popup.UIDelegate = nil;
+    [_popup stopLoading];
+    _popup = nil;
+}
+
 - (void)detachPage {
+    [self discardPopup];
+    _browser.UIDelegate = nil;
     _browser.navigationDelegate = nil;
     [_browser.configuration.userContentController removeScriptMessageHandlerForName:Connection];
     [_browser stopLoading];
@@ -207,6 +217,9 @@ static NSString *const Connection = @"dshConnection";
     if (host != _host || _failure) return;
     _entry = url;
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    // The authorization RPC can outlive WebKit's transient user activation.
+    // The UI delegate limits new windows to the active loopback document.
+    config.preferences.javaScriptCanOpenWindowsAutomatically = YES;
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     NSString *file = [NSBundle.mainBundle pathForResource:@"Connection" ofType:@"js"];
     NSString *js = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:nil];
@@ -220,6 +233,7 @@ static NSString *const Connection = @"dshConnection";
     [config.userContentController addScriptMessageHandler:self name:Connection];
     _browser = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
     _browser.navigationDelegate = self;
+    _browser.UIDelegate = self;
     _browser.allowsLinkPreview = NO;
     _browser.opaque = NO;
     _browser.backgroundColor = UIColor.systemBackgroundColor;
@@ -237,18 +251,19 @@ static NSString *const Connection = @"dshConnection";
     [self loadEntry];
 }
 
-- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
-    decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
-    NSURL *target = action.request.URL;
-    if (webView == _browser && action.targetFrame && (DSHIsOrigin(target, _entry.port) ||
-        (!action.targetFrame.mainFrame && [target.scheme isEqualToString:@"about"]))) {
-        decide(WKNavigationActionPolicyAllow);
+- (BOOL)trustedOpener:(WKNavigationAction *)action {
+    return _foreground && _loaded && !_reloadPending && !_failure && action.sourceFrame.mainFrame &&
+        DSHIsOrigin(action.sourceFrame.request.URL, _entry.port) && DSHIsOrigin(_browser.URL, _entry.port);
+}
+
+- (void)openExternal:(NSURL *)target popup:(BOOL)popup {
+    if (!_foreground || !_loaded || self.presentedViewController) return;
+    DSHBrowserRoute route = DSHBrowserDestination(target, popup);
+    if (route == DSHBrowserReject) return;
+    if (route == DSHBrowserAuthorize) {
+        [UIApplication.sharedApplication openURL:target options:@{} completionHandler:nil];
         return;
     }
-    decide(WKNavigationActionPolicyCancel);
-    if (webView != _browser || action.navigationType != WKNavigationTypeLinkActivated ||
-        ![target.scheme isEqualToString:@"https"] || !target.host.length || target.user || target.password ||
-        self.presentedViewController) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"external", nil)
         message:target.host preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"cancel", nil)
@@ -260,9 +275,68 @@ static NSString *const Connection = @"dshConnection";
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)config
+    forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
+    if (webView != _browser || action.targetFrame || ![self trustedOpener:action]) return nil;
+    NSURL *target = action.request.URL;
+    if (![target.absoluteString isEqualToString:@"about:blank"]) {
+        [self openExternal:target popup:action.navigationType != WKNavigationTypeLinkActivated];
+        return nil;
+    }
+    // BrowserLogin opens a blank window during the tap and calls location.replace
+    // when the host replies. Keep one WindowProxy alive without displaying a view.
+    [self discardPopup];
+    _popup = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
+    _popup.navigationDelegate = self;
+    _popup.UIDelegate = self;
+    return _popup;
+}
+
+- (void)webViewDidClose:(WKWebView *)view {
+    if (view == _popup) [self discardPopup];
+}
+
+- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
+    decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+    NSURL *target = action.request.URL;
+    if (webView == _popup) {
+        if (action.targetFrame.mainFrame && [target.absoluteString isEqualToString:@"about:blank"]) {
+            decide(WKNavigationActionPolicyAllow);
+            return;
+        }
+        decide(WKNavigationActionPolicyCancel);
+        // A successful sign-in drops its JS reference without calling close().
+        [self discardPopup];
+        if (action.targetFrame.mainFrame) [self openExternal:target popup:YES];
+        return;
+    }
+    if (webView != _browser) {
+        decide(WKNavigationActionPolicyCancel);
+        return;
+    }
+    if (!action.targetFrame) {
+        // A new window must reach WKUIDelegate. Never load it in the workspace.
+        decide([self trustedOpener:action] ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+        return;
+    }
+    if (DSHIsOrigin(target, _entry.port) ||
+        (!action.targetFrame.mainFrame && [target.scheme isEqualToString:@"about"])) {
+        decide(WKNavigationActionPolicyAllow);
+        return;
+    }
+    decide(WKNavigationActionPolicyCancel);
+    if (action.navigationType == WKNavigationTypeLinkActivated && [self trustedOpener:action]) {
+        [self openExternal:target popup:NO];
+    }
+}
+
 - (void)webView:(WKWebView *)view decidePolicyForNavigationResponse:(WKNavigationResponse *)navigation
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decide {
-    if (view != _browser) { decide(WKNavigationResponsePolicyCancel); return; }
+    if (view != _browser) {
+        BOOL blank = view == _popup && [navigation.response.URL.absoluteString isEqualToString:@"about:blank"];
+        decide(blank ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
+        return;
+    }
     if (navigation.forMainFrame) {
         NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigation.response;
         if (![response isKindOfClass:NSHTTPURLResponse.class] || !DSHIsOrigin(response.URL, _entry.port) ||
@@ -273,6 +347,10 @@ static NSString *const Connection = @"dshConnection";
         }
     }
     decide(WKNavigationResponsePolicyAllow);
+}
+
+- (void)webView:(WKWebView *)view didCommitNavigation:(WKNavigation *)navigation {
+    if (view == _browser) [self discardPopup];
 }
 
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
@@ -325,6 +403,7 @@ static NSString *const Connection = @"dshConnection";
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    if (view == _popup) [self discardPopup];
     if (view == _browser) [self recoverPage:WKErrorWebContentProcessTerminated];
 }
 
@@ -337,6 +416,7 @@ static NSString *const Connection = @"dshConnection";
         return;
     }
     _loaded = _mounted = _connected = _picker = NO;
+    [self discardPopup];
     _reloadPending = YES;
     [self showLoading];
     [self record:@"recovering" code:code];

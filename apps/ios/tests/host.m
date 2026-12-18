@@ -1,4 +1,5 @@
 #import "DSHHost.h"
+#import "DSHBrowser.h"
 #import <errno.h>
 #import <signal.h>
 #import <unistd.h>
@@ -33,9 +34,33 @@ static void runUntil(BOOL (^condition)(void), NSTimeInterval allowance) {
     CHECK(condition());
 }
 
+static void checkBrowserPolicy(void) {
+    NSURLComponents *page = [NSURLComponents componentsWithString:@"https://platform.deepseek.com"];
+    page.path = @"/dsh/authorize";
+    page.query = @"theme=dark";
+    CHECK(DSHBrowserDestination(page.URL, YES) == DSHBrowserAuthorize);
+    CHECK(DSHBrowserDestination(page.URL, NO) == DSHBrowserConfirm);
+    page.port = @443;
+    CHECK(DSHBrowserDestination(page.URL, YES) == DSHBrowserAuthorize);
+    page.port = @8443;
+    CHECK(DSHBrowserDestination(page.URL, YES) == DSHBrowserConfirm);
+    page.port = nil;
+    page.host = @"platform.deepseek.com.example.invalid";
+    CHECK(DSHBrowserDestination(page.URL, YES) == DSHBrowserConfirm);
+    page.host = @"platform.deepseek.com";
+    page.path = @"/";
+    CHECK(DSHBrowserDestination(page.URL, YES) == DSHBrowserConfirm);
+    for (NSString *url in @[@"about:blank", @"file:///tmp/", @"http://127.0.0.1/",
+                            @"https://user@example.invalid/", @"custom:link"]) {
+        CHECK(DSHBrowserDestination([NSURL URLWithString:url], YES) == DSHBrowserReject);
+    }
+    puts("PASS  Account popup handoff, external confirmation and rejected destinations");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         CHECK(argc == 3);
+        checkBrowserPolicy();
         NSString *runtime = @(argv[1]);
         NSString *home = @(argv[2]);
         CHECK(DSHEntryURL(@"dsh web: http://127.0.0.1:4810/?token=synthetic"));

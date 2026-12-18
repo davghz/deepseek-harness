@@ -19,7 +19,7 @@ DIST = ROOT / "packages"
 WORK = ROOT / "build"
 
 ID = "com.davghz.deepseekharness"
-VERSION = "0.3.0~rc.3-4"
+VERSION = "0.3.0~rc.3-5"
 DEB = DIST / f"{ID}_{VERSION}_iphoneos-arm64.deb"
 BUNDLE = Path("var/jb/Applications/DeepSeekHarness.app")
 
@@ -100,6 +100,13 @@ class NativeApp(unittest.TestCase):
         self.assertEqual(cli.read_bytes(), (ROOT / "layout/usr/bin/dsh").read_bytes())
         for file in [cli, runtime / "node", runtime / "no-plugins"]:
             self.assertEqual(file.stat().st_mode & 0o777, 0o755)
+
+    def test_browser_delegate(self):
+        binary = self.binary.read_bytes()
+        for selector in (b"setUIDelegate:", b"setJavaScriptCanOpenWindowsAutomatically:",
+                         b"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+                         b"webViewDidClose:", b"openURL:options:completionHandler:"):
+            self.assertIn(selector + b"\0", binary, selector.decode())
 
     def test_executable(self):
         self.assertEqual(self.binary.stat().st_mode & 0o777, 0o755)

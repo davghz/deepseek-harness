@@ -33,13 +33,15 @@ make test-package
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-4_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-5_iphoneos-arm64.deb
 ```
 
-如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-4)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-4_iphoneos-arm64.deb` 安装下载的软件包。
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-5)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-5_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
+
+要登录 DeepSeek，请打开侧边栏，轻点账号菜单并选择**登录**。应用会在系统浏览器（默认为 Safari）中打开授权页面。请保持 Harness 运行，以便本地主机接收回调。要停止登录，请回到 Harness 并轻点**取消**。打开其他外部 HTTPS 链接时，应用会先请求确认。
 
 选择工作区，在**设置 → 模型**中配置服务提供商。应用将会话保存在 `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`，启动目录为同级的 `Workspace`。命令行工具 `/var/jb/usr/bin/dsh` 默认使用 `$HOME/.dsh`，可通过 `DSH_HOME` 指定其他目录。
 
@@ -57,7 +59,9 @@ make test-installed
 
 确保没有任务正在运行，且工作区选择器可见，再执行 `python3 tests/app.py --lifecycle`。测试会中断主机进程，分别强制退出和终止应用，检查清理结果并重新启动。工作区旁的 `status.json` 只记录阶段、状态码、进程 ID 和就绪标志。
 
-迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,942,412 字节的相同归档，SHA-256 为 `5db3033612f09ee677b96e99152ba48b1a60465af475d4f51d26fd9a0507b2c4`。
+迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,943,904 字节的相同归档，SHA-256 为 `87e1b7ccb34ed8b78ee243a606a6bdcfbdcb9c2de4545ffd81463edb6d8b7ab3`。
+
+修订版 5 支持客户端在请求授权时预先打开的空白窗口。在 iPhone X 上使用临时配置轻点**登录**后，主机进入 `waiting-browser` 状态，MobileSafari 切换到前台。回到 Harness 并轻点**取消**后，登录状态变为 `cancelled`，授权地址随之清除。测试未输入凭据，也未完成登录。
 
 修订版 4 恢复了 iOS 15 上的紧凑设置布局。打开**设置**，横滑标签栏到**远程连接**，再回到**模型**并打开**添加模型提供商**。只有标签栏应能横向滚动。在视口宽度为 375 个 CSS 像素的 iPhone X 上，对话框宽度从 327 增至 375 像素，选项区宽度从 115 增至 375 像素。配置文件按钮和关闭按钮之间有 10 像素的间距。账号卡片测试使用应用自带的样式和示例文字，未登录账号。
 
