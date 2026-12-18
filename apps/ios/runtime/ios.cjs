@@ -4,11 +4,11 @@
 // the shell executable as a spawn target but rejects the two scripts directly.
 const { join } = require('node:path')
 const { ChildProcess } = require('node:child_process')
-const internal = require('internal/child_process')
 if (process.platform !== 'ios' || process.version !== 'v26.13.0' ||
-    !process.execArgv.includes('--single-threaded')) {
-  throw new Error('DSH Local requires the rootless node26 26.13.0-2 runtime')
+    !process.execArgv.includes('--single-threaded') || !process.execArgv.includes('--expose-internals')) {
+  throw new Error('DeepSeek Harness requires node26 26.13.0-2 with --single-threaded --expose-internals')
 }
+const internal = require('internal/child_process')
 process.execPath = join(__dirname, 'node')
 const owned = new Set([process.execPath, join(__dirname, 'no-plugins')])
 const shell = '/var/jb/bin/sh'

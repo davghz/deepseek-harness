@@ -1,0 +1,158 @@
+/** Verify the assembled client scripts under a current Node runtime. */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import vm from 'node:vm'
+import { clients, patterns, blocks } from '../tools/webkit.mjs'
+
+const require = createRequire(import.meta.url)
+const modules = path.resolve(process.argv[2], 'node_modules')
+const root = path.join(modules, '@deepseek-ai')
+const dist = path.join(root, 'dsh-web-frontend/dist')
+const acorn = require(path.join(modules, 'acorn'))
+const walk = require(path.join(modules, 'acorn-walk'))
+const polyfills = fs.readFileSync(path.join(dist, 'assets/ios.js'), 'utf8')
+assert.equal(polyfills, fs.readFileSync(path.join(import.meta.dirname, '../runtime/webkit.js'), 'utf8'))
+const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
+const tag = '<script src="./assets/ios.js"></script>'
+assert(html.includes(tag) && html.indexOf(tag) < html.indexOf('<script type="module"'))
+
+const files = clients(root)
+assert.equal(files.length, 192)
+let fields = 0
+for (const file of files) {
+  const source = fs.readFileSync(path.join(root, file), 'utf8')
+  const ast = acorn.parse(source, { ecmaVersion: 2022, sourceType: 'module' })
+  let count = 0
+  walk.simple(ast, {
+    StaticBlock() { assert.fail('unsupported static block in ' + file) },
+    PropertyDefinition(node) {
+      if (node.static && node.key.name?.startsWith('dshIosInit')) count++
+    },
+    Literal(node) {
+      if (node.regex) assert(!/\(\?<[!=]/.test(node.regex.pattern), file)
+    }
+  })
+  assert.equal(count, blocks.get(file) || 0, file)
+  fields += count
+  if (patterns.has(file)) assert(source.includes(patterns.get(file)[1]), file)
+}
+assert.equal(fields, 22)
+
+// Compare native modern semantics against the shipped substitutions, including
+// global lastIndex, captures and the use of .test() in the goal plugin.
+const samples = [
+  '', '/goal /go-go', 'a/goal /goal!\t/goal', '🐋 /go\u00a0/stop', 'x/abc /def x@path @ok',
+  'xx@"quoted @allowed path" @more', '@"a b" @foo/ @"/space path/"', 'a@x.test @b.c @c',
+  'éabc+d@a.test, αfoo@b.c /mail+me@foo.co', '🧭first@example.com,中-a@b.d',
+  'name.foo@sub.domain.org punctuation：me@ex.co', 'a\u0301a@b.net\nhello@example.com',
+  'https://foo.test/a?[x] mailto:ab@foo-bar.test', 'www.example.org/ ok@foo.bar!',
+  'a@foo.bar <http://one.test> 日本@世界.日本 www.a-b.xy/x.', 'A@b-9.c2 /bad.foo @abc /good'
+]
+function matches(re, text, from) {
+  re.lastIndex = from
+  const results = []
+  for (let m; (m = re.exec(text));) {
+    assert(m[0].length && results.length <= text.length)
+    results.push([m.index, re.lastIndex, ...m])
+  }
+  return [...results, re.lastIndex]
+}
+let cases = 0
+for (const [file, [original, replacement]] of patterns) {
+  const before = vm.runInNewContext(original)
+  const after = vm.runInNewContext(replacement)
+  for (const text of samples) {
+    for (let i = 0; i <= text.length; i++) {
+      assert.deepEqual(matches(after, text, i), matches(before, text, i), file)
+      before.lastIndex = after.lastIndex = i
+      assert.equal(after.test(text), before.test(text), file)
+      cases++
+    }
+  }
+}
+console.log('PASS client syntax, 22 private fields,', cases, 'regex comparisons')
+
+async function testPolyfills() {
+  // No host globals are deleted. Use subclasses for the browser APIs.
+  const context = vm.createContext({
+    assert, AbortController, DOMException, URL: class extends URL {},
+    AbortSignal: class extends AbortSignal {}, setTimeout, clearTimeout, performance
+  })
+  const run = code => vm.runInContext(code, context)
+  run(`
+    const native = [Promise.withResolvers, Promise.try, AbortSignal.any, AbortSignal.timeout,
+      Array.prototype.toSorted, String.prototype.toWellFormed, URL.canParse, Map.groupBy]
+  `)
+  run(polyfills)
+  run(`
+    const current = [Promise.withResolvers, Promise.try, AbortSignal.any, AbortSignal.timeout,
+      Array.prototype.toSorted, String.prototype.toWellFormed, URL.canParse, Map.groupBy]
+    assert(current.every((fn, i) => typeof fn === 'function' && (!native[i] || fn === native[i])))
+    for (const [obj, keys] of [
+      [Array.prototype, ['toSorted','toReversed','toSpliced','with','findLast','findLastIndex']],
+      [String.prototype, ['toWellFormed','isWellFormed']], [Object, ['groupBy','hasOwn']],
+      [Map, ['groupBy']], [Map.prototype, ['getOrInsert','getOrInsertComputed']],
+      [Promise, ['withResolvers','try']]
+    ]) for (const name of keys) delete obj[name]
+  `)
+  // Supply independent old browser globals while retaining real AbortSignals.
+  context.URL = function (...args) { return new URL(...args) }
+  context.AbortSignal = function () {}
+  context.AbortSignal.prototype = AbortSignal.prototype
+  run(polyfills)
+  run('const marker = Promise.withResolvers')
+  run(polyfills)
+  await run(`
+    (async () => {
+      assert.equal(marker, Promise.withResolvers)
+      assert(!Object.keys(Promise).includes('withResolvers'))
+      ;(globalThis.__DSH_BOOT_READY__ ??= Promise.withResolvers()).resolve()
+      await __DSH_BOOT_READY__.promise
+      assert.equal(await Promise.try(v => v + 1, 3), 4)
+      await assert.rejects(Promise.try(() => { throw new Error('failure') }), /failure/)
+      const a = [1, 4, 2]
+      assert.equal(a.toSorted().join(), '1,2,4')
+      assert.equal(a.toReversed().join(), '2,4,1')
+      assert.equal(a.toSpliced(1, 1).join(), '1,2')
+      assert.equal(a.with(-1, 9).join(), '1,4,9')
+      assert.throws(() => a.with(2**32, 1), RangeError)
+      assert.equal(a.findLastIndex(n => n % 2 === 0), 2)
+      assert.equal(a.findLast(n => n > 1), 2)
+      assert.equal(a.join(), '1,4,2')
+      assert.equal('🐋\\ud800'.toWellFormed(), '🐋�')
+      assert(!'\\udc00'.isWellFormed() && '🐋'.isWellFormed())
+      assert(Object.hasOwn(Object.groupBy(a, () => '__proto__'), '__proto__'))
+      assert.equal(Map.groupBy(a, x => x % 2).get(0).join(), '4,2')
+      const map = new Map()
+      map.getOrInsert('k', 7)
+      assert.equal(map.getOrInsertComputed('k', () => 8), 7)
+      assert(URL.canParse('/a', 'http://localhost'))
+      assert.equal(URL.parse('invalid'), null)
+      const first = new AbortController(), second = new AbortController()
+      const combined = AbortSignal.any([first.signal, second.signal, first.signal])
+      second.abort('second')
+      first.abort('first')
+      assert.equal(combined.reason, 'second')
+      assert.equal(AbortSignal.any([first.signal, second.signal]).reason, 'first')
+      assert(!AbortSignal.any([]).aborted)
+      const timeout = AbortSignal.timeout(5)
+      await new Promise(resolve => timeout.addEventListener('abort', resolve))
+      assert.equal(timeout.reason.name, 'TimeoutError')
+      cancelIdleCallback(requestIdleCallback(() => assert.fail('cancelled callback ran')))
+      const idle = await new Promise(resolve => requestIdleCallback(resolve))
+      assert(idle.timeRemaining() >= 0)
+      const expired = await new Promise(resolve => requestIdleCallback(resolve, {timeout: 0}))
+      assert(expired.didTimeout)
+      assert.equal(expired.timeRemaining(), 0)
+    })()
+  `)
+  console.log('PASS classic script with missing features and native method preservation')
+}
+const deadline = setTimeout(() => assert.fail('polyfill test stalled'), 5000)
+try {
+  await testPolyfills()
+} finally {
+  clearTimeout(deadline)
+}

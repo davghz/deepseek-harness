@@ -112,7 +112,7 @@
     return setTimeout(() => {
       const now = performance.now()
       const didTimeout = now - start >= (options?.timeout ?? Infinity)
-      work({ didTimeout, timeRemaining: () => Math.max(0, 8 - (performance.now() - now)) })
+      work({ didTimeout, timeRemaining: () => didTimeout ? 0 : Math.max(0, 8 - (performance.now() - now)) })
     }, 1)
   })
   install(globalThis, 'cancelIdleCallback', clearTimeout.bind(globalThis))

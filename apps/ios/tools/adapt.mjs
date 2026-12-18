@@ -1,15 +1,11 @@
 /** Adapt the verified 0.3.0-rc.3 release artifacts. Every edit checks its input. */
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { patchClients } from './webkit.mjs'
 import { join } from 'node:path'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 
 const root = process.argv[2]
 const modules = join(root, 'node_modules', '@deepseek-ai')
-const require = createRequire(join(root, 'launch.mjs'))
-const { parse } = require('acorn')
-const walk = require('acorn-walk')
-
 function rewrite(file, change) {
   const location = join(modules, file)
   const input = readFileSync(location, 'utf8')
@@ -85,69 +81,10 @@ rewrite('dsh-web-app/lib/startup.js', src => {
   src = replace(src, 'import { isWildcardHost }', 'import { isLoopbackHost }')
   src = section(src, 'bind address: one concrete', '").option("--no-open"', 'loopback address (default 127.0.0.1)')
   src = section(src, '  dsh --profile web --host 10.', '  dsh --profile web --tls-cert', '')
-  src = section(src, 'if (options.host !== void 0 && isWildcardHost', 'if (options.port !== void 0', `if (options.host !== void 0 && !isLoopbackHost(options.host)) program.error("DSH Local requires a loopback address");
+  src = section(src, 'if (options.host !== void 0 && isWildcardHost', 'if (options.port !== void 0', `if (options.host !== void 0 && !isLoopbackHost(options.host)) program.error("DeepSeek Harness requires a loopback address");
     `)
   return replace(src, 'openBrowser: options.open,', 'openBrowser: false,')
 })
-
-// Preserve the original match offsets, captures and global lastIndex on
-// WebKit versions without RegExp lookbehind. Do not consume the separator.
-function atBoundary(pattern, separator) {
-  pattern.exec = function (input) {
-    for (;;) {
-      const hit = RegExp.prototype.exec.call(this, input)
-      if (!hit || hit.index === 0) return hit
-      const before = input.slice(Math.max(0, hit.index - 2), hit.index)
-      if (separator.test(before)) return hit
-      this.lastIndex = hit.index + 1
-    }
-  }
-  return pattern
-}
-
-const raw = String.raw
-for (const [name, original, simpler, boundary] of [
-  ['goal', raw`/(?<!\S)\//gu`, raw`/\//gu`, raw`/\s$/u`],
-  ['skill', raw`/(?<!\S)\/([\w-]+)(?!\S)/gu`, raw`/\/([\w-]+)(?!\S)/gu`, raw`/\s$/u`],
-  ['reference', raw`/(?<!\S)(@"[^"\n]+"|@[^\s]+)/gu`, raw`/(@"[^"\n]+"|@[^\s]+)/gu`, raw`/\s$/u`],
-  ['primitives', raw`/(?<=^|\s|\p{P}|\p{S})([-.\w+]+)@([-\w]+(?:\.[-\w]+)+)/gu`,
-    raw`/([-.\w+]+)@([-\w]+(?:\.[-\w]+)+)/gu`, raw`/[\s\p{P}\p{S}]$/u`],
-]) {
-  rewrite(`dsh-client-ui-${name}/lib/client.js`, src => replace(src, original,
-    `(${atBoundary.toString()})(${simpler}, ${boundary})`))
-}
-
-// Use Acorn ranges so embedded scripts, strings and comments are left intact.
-const pdfURL = raw`/\b(?:https?:\/\/|mailto:|www\.)(?:[^\s\p{P}<>]|\/|[^\s\[\]]+[^\s\p{P}<>])+|(?=\p{L})[^\s@\p{Ps}\p{Pe}<>]{1,64}@((?:[^\s\p{P}<>]|-){1,63}(?:\.(?:[^\s\p{P}<>]|-){1,63})+)/gu`
-for (const [file, blocks, sets] of [
-  ['dsh-web-frontend/dist/assets/index-DhwETCdw.js', 2, 0],
-  ['dsh-client-ui-sidebar-documentpreview/lib/client.pdf.js', 2, 1],
-  ['dsh-client-ui-sidebar-terminal/lib/client.terminal.js', 18, 0],
-]) {
-  rewrite(file, src => {
-    const edits = []
-    let count = 0
-    const tree = parse(src, { ecmaVersion: 'latest', sourceType: 'module' })
-    walk.simple(tree, {
-      StaticBlock(node) {
-        const body = src.slice(node.start + 'static'.length, node.end)
-        edits.push([node.start, node.end, `static #iosInit${count++} = (() => ${body})();`])
-      },
-      Literal(node) {
-        if (node.regex?.flags.includes('v')) {
-          assert(node.raw.startsWith(raw`/\b(?:https?:\/\/|mailto:|www\.)`))
-          edits.push([node.start, node.end, pdfURL])
-        }
-      },
-    })
-    assert.equal(count, blocks)
-    assert.equal(edits.length, blocks + sets)
-    for (const [from, to, replacement] of edits.reverse()) {
-      src = src.slice(0, from) + replacement + src.slice(to)
-    }
-    return src
-  })
-}
 
 // The workspace picker mounts after onboarding. Its accessible name is localized.
 // The header mask prints as a black rectangle on iOS 15. Keep its overflow clip.
@@ -166,7 +103,4 @@ rewrite('dsh-client-ui-agent-preset/lib/client.js', src => {
   return replace(src, rule, rule + '@supports not (container-type:inline-size){@media(max-width:540px){' + label + '}}')
 })
 
-const dist = 'dsh-web-frontend/dist'
-renameSync(join(root, 'webkit.js'), join(modules, dist, 'assets/ios.js'))
-rewrite(`${dist}/index.html`, src => replace(src, '<script type="module"',
-  '<script src="./assets/ios.js"></script>\n    <script type="module"'))
+patchClients(root)
