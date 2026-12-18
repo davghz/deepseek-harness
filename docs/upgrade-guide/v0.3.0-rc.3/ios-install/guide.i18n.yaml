@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.3/ios-install/guide.md
+/:
+  en: 8ba165db88ea0bb0
+  zh: e2f0ccdb7def36d7
+/one-deepseek-harness-installation-on-ios:
+  en: c014db942646e68c
+  zh: 641a5e23970bcb43
+/one-deepseek-harness-installation-on-ios/change:
+  en: 41582db361d6a510
+  zh: 5e527bfb4a311dc8
+/one-deepseek-harness-installation-on-ios/migration:
+  en: 81d8abb768a0411d
+  zh: 948c16ee4f1b3c3c

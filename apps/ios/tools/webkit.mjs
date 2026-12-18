@@ -20,12 +20,16 @@ const blocks = new Map([
 // On rejection, resume at the next boundary, which can be *inside* a
 // rejected quoted path or email. Only these four global regexes use exec
 // (or test, which dispatches via exec). Native RegExp.prototype is untouched.
+// Slice exactly one code point. A trailing Unicode class anchored with $
+// skips some astral symbols in a cold Node 26 RegExp interpreter.
 function bounded(pattern, boundary) {
   return `Object.assign(${pattern},{exec(text){
     const next=/${boundary}/gu;
     for(let m;(m=RegExp.prototype.exec.call(this,text));){
       const i=m.index;
-      if(!i||/${boundary}$/u.test(text.slice(Math.max(0,i-2),i)))return m;
+      if(!i)return m;
+      const start=i>1&&text.codePointAt(i-2)>0xffff?i-2:i-1;
+      if(/^${boundary}/u.test(text.slice(start,i)))return m;
       next.lastIndex=i;
       if(!next.test(text)){this.lastIndex=0;return null}
       this.lastIndex=next.lastIndex;

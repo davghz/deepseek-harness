@@ -4,7 +4,7 @@ here=$(CDPATH= cd -P "${0%/*}" && pwd -P)
 node=/var/jb/usr/lib/node26
 compat="$node/libios-posix-compat.dylib"
 if [ ! -x "$node/node" ] || [ ! -r "$compat" ]; then
-    echo 'DSH Local needs the rootless node26 package.' >&2
+    echo 'DeepSeek Harness needs the rootless node26 package.' >&2
     exit 1
 fi
 case ":${DYLD_INSERT_LIBRARIES:-}:" in

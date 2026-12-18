@@ -70,7 +70,7 @@ def check(cli):
             p = subprocess.run(["/var/jb/bin/sh", cli, "headless", "--json", *args], env=env,
                                cwd=home / "Workspace", text=True, capture_output=True, timeout=90)
             if p.returncode:
-                raise RuntimeError(f"headless returned {p.returncode}: {p.stderr[:450]} {p.stdout[-500:]}")
+                raise RuntimeError(f"headless returned {p.returncode}")
             return [json.loads(line) for line in p.stdout.splitlines() if line]
 
         first = run("first-question")

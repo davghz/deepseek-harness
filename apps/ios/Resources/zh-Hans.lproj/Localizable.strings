@@ -1,4 +1,4 @@
-"loading" = "正在启动 DSH Local";
+"loading" = "正在启动 DeepSeek Harness";
 "retry" = "重试";
 "launch" = "无法启动 Harness。请检查工作区和 node26 软件包";
 "timeout" = "连接 Harness 超时。请尝试重新启动";

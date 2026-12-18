@@ -110,13 +110,15 @@ def assemble(target, rows):
     inventory = []
     for path, (name, version, url, sha) in rows.items():
         license_name = unpack(CACHE / (sha.hex() + ".tgz"), target / "node_modules" / path, name, version)
-        inventory.append(dict(path=path, version=version, source=url, license=license_name))
+        inventory.append(dict(path=path, version=version, source=url, license=license_name,
+                              integrity="sha512-" + base64.b64encode(sha).decode()))
     (target / "dependencies.json").write_text(json.dumps(inventory, indent=2) + "\n")
     for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copyfile(ROOT / filename, target / filename)
     shutil.copytree(HERE / "runtime", target, dirs_exist_ok=True)
-    subprocess.run(["/var/jb/bin/sh", "/var/jb/usr/bin/node", str(HERE / "tools/adapt.mjs"),
-                    str(target)], check=True)
+    shutil.copytree(HERE / "notices", target / "notices")
+    node = ["/var/jb/bin/sh", "/var/jb/usr/bin/node"] if Path("/var/jb/usr/bin/node").exists() else ["node"]
+    subprocess.run([*node, str(HERE / "tools/adapt.mjs"), str(target)], check=True)
 
 
 def main():
@@ -138,7 +140,7 @@ def main():
         if output.exists():
             output.rename(Path(tmp) / "previous")
         runtime.rename(output)
-    print("Assembled DSH Local runtime", flush=True)
+    print("Assembled DeepSeek Harness runtime", flush=True)
 
 
 if __name__ == "__main__":

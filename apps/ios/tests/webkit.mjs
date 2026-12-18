@@ -43,9 +43,9 @@ assert.equal(fields, 22)
 // Compare native modern semantics against the shipped substitutions, including
 // global lastIndex, captures and the use of .test() in the goal plugin.
 const samples = [
-  '', '/goal /go-go', 'a/goal /goal!\t/goal', '🐋 /go\u00a0/stop', 'x/abc /def x@path @ok',
+  '🧭first@example.com,中-a@b.d', '', '/goal /go-go', 'a/goal /goal!\t/goal', '🐋 /go\u00a0/stop', 'x/abc /def x@path @ok',
   'xx@"quoted @allowed path" @more', '@"a b" @foo/ @"/space path/"', 'a@x.test @b.c @c',
-  'éabc+d@a.test, αfoo@b.c /mail+me@foo.co', '🧭first@example.com,中-a@b.d',
+  'éabc+d@a.test, αfoo@b.c /mail+me@foo.co', 'x🧭a@b.c 𐐀bad@x.y',
   'name.foo@sub.domain.org punctuation：me@ex.co', 'a\u0301a@b.net\nhello@example.com',
   'https://foo.test/a?[x] mailto:ab@foo-bar.test', 'www.example.org/ ok@foo.bar!',
   'a@foo.bar <http://one.test> 日本@世界.日本 www.a-b.xy/x.', 'A@b-9.c2 /bad.foo @abc /good'

@@ -1,11 +1,12 @@
-Package: com.davghz.dsh.theos
-Name: DSH Local
-Version: 0.3.0~rc.3-1
+Package: com.davghz.deepseekharness
+Name: DeepSeek Harness
+Version: 0.3.0~rc.3-2
 Architecture: iphoneos-arm64
 Section: Applications
 Priority: optional
-Maintainer: DSH Local contributors
+Maintainer: DeepSeek Harness iOS contributors <dsh-ios@users.noreply.github.com>
 Depends: firmware (>= 15.0), node26 (= 26.13.0-2), uikittools
+Replaces: dsh-ios (<= 0.3.0~rc.3-3)
 Suggests: ripgrep, bash
 Description: Run DeepSeek Harness on rootless iOS
- Launch a local WebKit app with a dedicated workspace or use dsh-theos.
+ Launch a local WebKit app with a dedicated workspace or use dsh.

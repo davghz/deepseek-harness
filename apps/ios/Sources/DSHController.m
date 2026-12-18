@@ -3,7 +3,7 @@
 #import <WebKit/WebKit.h>
 #import <unistd.h>
 
-static NSString *const Home = @"/var/mobile/Library/Application Support/DSHLocal";
+static NSString *const Home = @"/var/mobile/Library/Application Support/DeepSeekHarness";
 static NSString *const Connection = @"dshConnection";
 
 @interface DSHController () <DSHHostDelegate, WKNavigationDelegate, WKScriptMessageHandler>
@@ -21,6 +21,7 @@ static NSString *const Connection = @"dshConnection";
     BOOL _foreground;
     BOOL _restartPending;
     BOOL _reloadPending;
+    BOOL _wasReady;
     BOOL _loaded;
     BOOL _mounted;
     BOOL _connected;
@@ -37,6 +38,18 @@ static NSString *const Connection = @"dshConnection";
     _cover.backgroundColor = UIColor.systemBackgroundColor;
     [self.view addSubview:_cover];
 
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon60x60"]];
+    icon.layer.cornerRadius = 18;
+    icon.layer.cornerCurve = kCACornerCurveContinuous;
+    icon.clipsToBounds = YES;
+    [icon.widthAnchor constraintEqualToConstant:80].active = YES;
+    [icon.heightAnchor constraintEqualToConstant:80].active = YES;
+    UILabel *title = [UILabel new];
+    title.text = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
+    title.adjustsFontForContentSizeCategory = YES;
+    title.textAlignment = NSTextAlignmentCenter;
+    title.numberOfLines = 0;
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
     _spinner.accessibilityLabel = NSLocalizedString(@"loading", nil);
     _spinner.isAccessibilityElement = YES;
@@ -57,7 +70,7 @@ static NSString *const Connection = @"dshConnection";
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [_cover addSubview:scroll];
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_spinner, _message, _retry]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[icon, title, _spinner, _message, _retry]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentCenter;
     stack.spacing = 20;
@@ -114,6 +127,7 @@ static NSString *const Connection = @"dshConnection";
 
 - (void)start {
     _restartPending = NO;
+    _wasReady = NO;
     _failure = nil;
     _loaded = _mounted = _connected = _picker = NO;
     [self showLoading];
@@ -166,9 +180,19 @@ static NSString *const Connection = @"dshConnection";
 
 - (void)host:(DSHHost *)host didExit:(int)code {
     if (host != _host) return;
-    if (_restartPending) [self start];
-    else if (!_failure) [self fail:@"exit" code:code];
-    else [self record:_failure code:_failureCode];
+    // A socket close may arrive before process exit. Only restart a host
+    // that reached readiness, or one the user explicitly retried.
+    if (_restartPending || (_wasReady && !_failure)) {
+        [self detachPage];
+        [self showLoading];
+        _restartPending = YES;
+        [self record:@"restarting" code:code];
+        if (_foreground) [self start];
+    } else if (!_failure) {
+        [self fail:@"exit" code:code];
+    } else {
+        [self record:_failure code:_failureCode];
+    }
 }
 
 - (void)loadEntry {
@@ -242,7 +266,7 @@ static NSString *const Connection = @"dshConnection";
     if (navigation.forMainFrame) {
         NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigation.response;
         if (![response isKindOfClass:NSHTTPURLResponse.class] || !DSHIsOrigin(response.URL, _entry.port) ||
-            response.statusCode < 200 || response.statusCode >= 400) {
+            response.statusCode != 200 || ![response.URL.path isEqualToString:@"/"] || response.URL.query) {
             decide(WKNavigationResponsePolicyCancel);
             [self fail:@"page" code:[response isKindOfClass:NSHTTPURLResponse.class] ? (int)response.statusCode : -1];
             return;
@@ -253,7 +277,7 @@ static NSString *const Connection = @"dshConnection";
 
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
     if (_reloadPending || view != _browser || !DSHIsOrigin(view.URL, _entry.port)) return;
-    _loaded = !view.URL.query.length;
+    _loaded = [view.URL.path isEqualToString:@"/"] && !view.URL.query;
     [self updateReadiness];
 }
 
@@ -273,12 +297,24 @@ static NSString *const Connection = @"dshConnection";
     if (_failure || !_browser) return;
     if (_loaded && _mounted && _connected) {
         [_timeout invalidate];
+        _wasReady = YES;
         _cover.hidden = YES;
         [_spinner stopAnimating];
         [self record:@"ready" code:0];
     } else {
         [self record:_cover.hidden ? @"reconnecting" : @"loading" code:0];
+        [self watchConnection];
     }
+}
+
+- (void)watchConnection {
+    // Let the gateway reconnect first. Reload against the same host if
+    // the foreground page stays disconnected.
+    if (!_foreground || !_cover.hidden || _connected || _timeout.valid) return;
+    __weak DSHController *weakSelf = self;
+    _timeout = [NSTimer scheduledTimerWithTimeInterval:12 repeats:NO block:^(NSTimer *timer) {
+        [weakSelf recoverPage:ETIMEDOUT];
+    }];
 }
 
 - (void)reloadIfActive {
@@ -289,17 +325,21 @@ static NSString *const Connection = @"dshConnection";
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
-    if (view != _browser || _reloadPending) return;
+    if (view == _browser) [self recoverPage:WKErrorWebContentProcessTerminated];
+}
+
+- (void)recoverPage:(int)code {
+    if (_reloadPending || _failure || !_browser) return;
     // Keep the same host and Web view. A second loss before
     // navigation completes falls back to the explicit retry button.
     if (!_loaded || !_entry) {
-        [self fail:@"page" code:WKErrorWebContentProcessTerminated];
+        [self fail:@"page" code:code];
         return;
     }
     _loaded = _mounted = _connected = _picker = NO;
     _reloadPending = YES;
     [self showLoading];
-    [self record:@"recovering" code:WKErrorWebContentProcessTerminated];
+    [self record:@"recovering" code:code];
     [self reloadIfActive];
 }
 
@@ -318,7 +358,9 @@ static NSString *const Connection = @"dshConnection";
 
 - (void)resume {
     _foreground = YES;
-    if (_reloadPending) [self reloadIfActive];
+    if (_restartPending && !_host.pid) [self start];
+    else if (_reloadPending) [self reloadIfActive];
+    else if (_cover.hidden) [self watchConnection];
     else [self watchStartup];
 }
 

@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/ios/README.md
 /:
-  en: b7c1894dd4057bcc
-  zh: 477210a3d69dc299
-/dsh-local-for-iphone:
-  en: b3a685acab0d34e4
-  zh: 486f4eb33f7ed67e
-/dsh-local-for-iphone/summary:
-  en: 926d893dbee8dc96
-  zh: ab211b44706415db
-/dsh-local-for-iphone/table-of-contents:
+  en: 2755a6227118a2ba
+  zh: 017b4bce70ea835c
+/deepseek-harness-for-iphone:
+  en: 319536a98f1b57c5
+  zh: 56c06c4494ab7bd3
+/deepseek-harness-for-iphone/summary:
+  en: ceb0cc492c273a81
+  zh: d3108618a11330f9
+/deepseek-harness-for-iphone/table-of-contents:
   en: 4dad49cbe18ad559
   zh: 2bdd9d5c74df86dc
-/dsh-local-for-iphone/build-and-install:
-  en: 6049ab78eb86bfaf
-  zh: 58ab0ec2411c5db3
-/dsh-local-for-iphone/use-the-app:
-  en: 168020e8332c8dda
-  zh: 76997262b669b45b
-/dsh-local-for-iphone/run-device-checks:
-  en: ba3ae8287d56f59b
-  zh: 73942a9d311666d1
-/dsh-local-for-iphone/dev-note:
-  en: f9a930335c1f58ee
-  zh: d9053adfcd8260e9
+/deepseek-harness-for-iphone/build-and-install:
+  en: 0d02ddd8fd6c0e4f
+  zh: 4212c2cea76b2f5a
+/deepseek-harness-for-iphone/use-the-app:
+  en: bb57b1b60af3ddb6
+  zh: 9856b8a692a20722
+/deepseek-harness-for-iphone/run-device-checks:
+  en: 91a1ff211a553bb3
+  zh: a7dce223598dd0ed
+/deepseek-harness-for-iphone/dev-note:
+  en: 4b1ab00538de95f7
+  zh: 9d68e704bccfa46a

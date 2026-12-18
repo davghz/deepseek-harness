@@ -1,0 +1,26 @@
+# Supplemental notices
+
+The build preserves license and notice files in the installed npm packages and
+writes a version, license and source inventory to the app's Runtime
+directory. The following files supplement packages missing a top-level notice.
+
+- [pi](https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE) covers the three @earendil-works/pi packages.
+- [xterm](https://raw.githubusercontent.com/xtermjs/xterm.js/6.0.0/LICENSE) covers @xterm/headless and @xterm/addon-serialize.
+- [fontkit](https://raw.githubusercontent.com/foliojs/fontkit/master/LICENSE) is the project's MIT text.
+- [saxes](https://raw.githubusercontent.com/lddubeau/saxes/v6.0.0/LICENSE) provides the ISC text.
+- [google-brotli](https://raw.githubusercontent.com/google/brotli/master/LICENSE) supplements the in-source notices in brotli. Some decoder files also declare Apache-2.0.
+- brotli and dfa identify Devon Govett as author and declare MIT. proxy-agent-negotiate identifies Nathan Rajlich as author and declares MIT. See MIT.txt for the grant.
+- The data-uri-to-buffer README includes its MIT notice. The AWS SDK packages use the Apache-2.0 text shipped in @aws-sdk/core/LICENSE.
+- LICENSE covers DSH, including the experimental inspector package. The bundled Web fonts retain their supplied notices.
+
+This inventory covers npm packages. Embedded assets and bundled dependencies
+without separate package manifests still need review before redistribution.
+The separate node26 package includes its own license and notices.
+
+The Web packages also bundle client code. Additional license texts were
+taken from the npm tarballs for [KaTeX](https://registry.npmjs.org/katex/-/katex-0.18.7.tgz),
+[React](https://registry.npmjs.org/react/-/react-19.3.1.tgz),
+[ExcelJS](https://registry.npmjs.org/exceljs/-/exceljs-4.4.0.tgz)
+and [PDF.js](https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.3.289.tgz).
+These versions come from the frontend package manifests, which use ranges for
+some build dependencies. Exact embedded versions may differ.

@@ -1,4 +1,4 @@
-"loading" = "Starting DSH Local";
+"loading" = "Starting DeepSeek Harness";
 "retry" = "Try again";
 "launch" = "Couldn’t start Harness. Check the workspace and the node26 package.";
 "timeout" = "Harness took too long to connect. Try starting it again.";

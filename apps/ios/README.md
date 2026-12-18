@@ -1,14 +1,14 @@
 ---
-description: "Build, install and test the local DeepSeek Harness port on an arm64 iPhone with Theos and a rootless bootstrap."
+description: "Build, install and test the DeepSeek Harness app and its bundled CLI on a rootless arm64 iPhone."
 ---
 
-# DSH Local for iPhone
+# DeepSeek Harness for iPhone
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-DSH Local runs the Harness Web profile in a UIKit app with a WebKit view. The app starts its own Node process on a random loopback port. The separate `dsh-theos` command runs the CLI.
+Open **DeepSeek Harness** on the Home Screen. The UIKit app starts Harness, signs in to its private loopback host and displays the workspace picker in WKWebView. One Debian package installs the app and the optional `dsh` command. Both use the same copy of Harness.
 
 ## Table of Contents
 
@@ -20,39 +20,48 @@ DSH Local runs the Harness Web profile in a UIKit app with a WebKit view. The ap
 <a id="install"></a>
 ## Build and install
 
-Run these commands as `mobile` in `apps/ios` on the phone. The tested setup uses rootless iOS 15.6.1, Theos at `/var/mobile/theos`, the `iPhoneOS15.6` SDK path, Clang and LLVM 16, GNU Make, Bash, Python 3, `ldid`, `dpkg-deb`, `uikittools` and `node26` version `26.13.0-2`. File search uses rootless `ripgrep`.
+Use a rootless arm64 iPhone running iOS 15 or later with `uikittools` and [node26 26.13.0-2](https://github.com/Justintunsday/opencode-ios/releases/tag/v2.2.5-ios.6-node26). The SHA-256 of `node26_26.13.0-2_iphoneos-arm64.deb` is `8e9979639645fb57262653c84dd705a0fab12acf3e8e4e8b9cb5f7ef793f63b9`. Keep this runtime installed. File search needs rootless `ripgrep`.
+
+Build from `apps/ios` with Theos, GNU Make, Python 3.10+, `ldid` and `dpkg-deb`. On macOS use Xcode 16.4, the 18.5 SDK and Node 22.22 or later. On the phone build as `mobile` with Theos at `/var/mobile/theos`, the `iPhoneOS15.6` SDK path, Clang and LLVM 16, Bash and node26.
 
 ```sh
-LC_ALL=C make package
-python3 tools/install_mobile.py packages/com.davghz.dsh.theos_0.3.0~rc.3-1_iphoneos-arm64.deb
-uiopen --bundleid com.davghz.dsh.theos
-"$HOME/bin/dsh-theos" --version
+make package
+make test-package
 ```
 
-Close DSH Local before replacing it. The installer registers `/var/jb/var/mobile/Applications/DSHLocal.app` and creates the CLI shortcut under `/var/jb/var/mobile/bin`. This installation belongs to the mobile account and stays outside the system package database. The CLI reports `0.3.0-rc.3`.
+Transfer `packages/` to the phone if you built on a Mac. Close any previous Harness app. On the phone check the archive and install it with dpkg. The package registers the icon automatically. For an earlier installation, follow the [upgrade guide](../../docs/upgrade-guide/v0.3.0-rc.3/ios-install/guide.md) to retire the old files after checking the new app.
+
+```sh
+(cd packages && sha256sum -c SHA256SUMS)
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-2_iphoneos-arm64.deb
+```
 
 <a id="usage"></a>
 ## Use the app
 
-Choose a workspace and configure a provider under **Settings → Models**. For a custom gateway, choose its API protocol and exact model ID. The app and CLI use separate profiles.
+Choose a workspace and configure a provider under **Settings → Models**. The app stores sessions under `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`. It starts in the adjacent `Workspace` directory. The CLI at `/var/jb/usr/bin/dsh` defaults to `$HOME/.dsh` unless you set `DSH_HOME`.
 
-The app stores sessions under `/var/mobile/Library/Application Support/DSHLocal/.dsh`. Its starting folder is the adjacent `Workspace` directory. The CLI defaults to `$HOME/.dsh-theos` unless `DSH_HOME` is set.
-
-If iOS discards the WebKit process, the app reopens its local entry page when active. Reopen a saved conversation from the sidebar if the workspace screen appears. If the server exits or recovery fails, tap **Try again**.
+The app can restart a lost host or reload a disconnected view when active. If recovery fails, tap **Try again** and reopen your conversation from the sidebar. The host exits when its owner closes the pipe or disappears.
 
 <a id="checks"></a>
 ## Run device checks
 
+Run these commands as `mobile` from the source directory on the phone. The first needs a populated archive cache. The second exercises the installed runtime with disposable profiles and a loopback model fixture, then opens the installed app. It checks registration, the authenticated page, rendered content, a connected WebSocket and a single child process. No provider key is needed.
+
 ```sh
-LC_ALL=C make test-host OFFLINE=1
-LC_ALL=C make test-installed
+make test-host OFFLINE=1
+make test-installed
 ```
 
-The first command checks native startup, cancellation and child cleanup. The second checks the installed Node runtime, file locking, subprocesses, Web login with fresh browser state, streaming and session resume. These tests use disposable profiles and a loopback model fixture. They require no provider key.
+With no work in progress and the workspace picker visible, run `python3 tests/app.py --lifecycle` to interrupt the host, force-quit and terminate the app, check cleanup and relaunch. The app writes only stages, codes, process IDs and readiness flags to `status.json` next to its workspace.
+
+After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,942,684-byte archive with SHA-256 `5c0200f985741778675fde04385e13df46083f917d9cf7982af145ae2c62055a`.
 
 <a id="development"></a>
 ## Dev Note
 
-The build checks release archives against `runtime.lock`, applies the iOS changes in `tools/adapt.mjs` and signs the app. With the archives in the checkout’s `.cache/ios/npm` directory, rebuild with `LC_ALL=C make package OFFLINE=1`.
+This directory maintains the single iOS port. It combines DSH Local’s locked runtime, English and Simplified Chinese UI, compact layout, WebKit recovery and session tests with the standalone app’s identity, dpkg registration, stricter login checks, automatic host restart, Safari syntax checks and lifecycle tests. The package and bundle ID are `com.davghz.deepseekharness`. The app lives at `/var/jb/Applications/DeepSeekHarness.app`.
 
-The port uses jailbreak entitlements and has no iOS process sandbox backend. Use trusted workspaces. Interactive PTY sessions, Sharp image processing, local Sherpa speech recognition and pnpm plugin management are unavailable.
+The build verifies 640 archives against the 647 entries in `runtime.lock`, then adapts the published 0.3.0-rc.3 CLI and Web assets. It checks 191 client scripts, converts 22 static blocks and five regex literals, and loads feature checks before Web boot. With the archives in the checkout’s `.cache/ios/npm`, run `make -B package OFFLINE=1` for a fresh build. Compare checksums within the same toolchain. The Mac and phone use different SDKs and signers.
+
+Use trusted workspaces. The app uses jailbreak entitlements and has no iOS process sandbox backend. The experimental node26 runtime runs single-threaded with internal loader access. Interactive PTYs, Sharp image processing, local Sherpa speech recognition and pnpm plugin management are unavailable. The WebKit tests check PDF script syntax only.

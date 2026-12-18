@@ -2,6 +2,8 @@
 
 from contextlib import contextmanager
 import http.cookiejar
+import json
+import re
 import os
 from pathlib import Path
 import selectors
@@ -52,7 +54,7 @@ def wait_for_entry(process):
 def host(runtime, home):
     with subprocess.Popen(["/var/jb/bin/sh", runtime / "node", runtime / "owner.mjs"],
                           cwd=home / "Workspace", env=environment(home), stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         try:
             yield wait_for_entry(process)
         finally:
@@ -64,10 +66,6 @@ def host(runtime, home):
                 process.wait()
                 raise
             if code not in (0, -15):
-                # Never echo the launch URL or log user data during a test.
-                import re
-                stderr = process.stderr.read().decode(errors="replace")
-                print(re.sub(r"https?://\S+", "[URL]", stderr[-1800:]), file=sys.stderr)
                 raise RuntimeError(f"Host exited with status {code}")
 
 
@@ -81,7 +79,22 @@ def web(runtime, home):
             assert not root.query and root.netloc == entry.netloc
             html = response.read()
             assert b'<div id="root"' in html
-            assert html.index(b"assets/ios.js") < html.index(b"__DSH_BOOT_READY__")
+            assert html.index(b"assets/ios.js") < html.index(b'<script type="module"') < html.index(b"__DSH_BOOT_READY__")
+            marker = 'globalThis["__DSH_BOOT__"] = '
+            graph, _ = json.JSONDecoder().raw_decode(html.decode().partition(marker)[2])
+            batches = graph["batches"]
+            assert len(graph["entries"]) > 50 and len(batches) >= 2
+        for batch in batches:
+            assert batch["url"].startswith("plugins/")
+            with browser.open(urllib.parse.urljoin(root.geturl(), batch["url"]), timeout=25) as response:
+                assert response.status == 200 and b"__ModuleLoader__" in response.read()
+        dist = runtime / "node_modules/@deepseek-ai/dsh-web-frontend/dist"
+        assets = re.findall(r'(?:src|href)="\./(assets/[a-zA-Z0-9_.-]+)"', html.decode())
+        assert len(assets) == 3
+        for asset in [*assets, "manifest.webmanifest"]:
+            with browser.open(urllib.parse.urljoin(root.geturl(), asset), timeout=15) as response:
+                assert response.read() == (dist / asset).read_bytes()
+        print(f"PASS  {len(graph['entries'])} entries, {len(batches)} plugin batches and {len(assets)} assets plus manifest")
         with browser.open(urllib.parse.urljoin(root.geturl(), "assets/ios.js"), timeout=10) as response:
             assert response.status == 200 and b"withResolvers" in response.read()
         print("PASS  Web entry, redirect, boot markup and WebKit compatibility script", flush=True)
@@ -108,6 +121,13 @@ def check(runtime, home):
     assert command("--version").strip() == "0.3.0-rc.3"
     assert "--port" in command("web", "--help")
     assert "headless" in command("headless", "--help")
+    for name in ("web", "headless"):
+        profile = home / ".dsh/profiles" / name
+        patch = profile / "cordis.patch.yml"
+        patch.write_text("[] # test override\n")
+        config = command("--profile", name, "--dump-config")
+        assert "workspace-write" in config and "approval: ask" in config
+        assert patch.read_text() == "[] # test override\n" and not (profile / "node_modules").exists()
     assert "pnpm" in command("plugin", status=2)
     assert "loopback" in command("web", "--host", "0.0.0.0", status=1)
     print("PASS  CLI version, Web and headless help, plugin and bind restrictions", flush=True)

@@ -1,14 +1,14 @@
 ---
-description: "在采用无根越狱环境的 arm64 iPhone 上，用 Theos 构建、安装并测试 DeepSeek Harness 本地移植版。"
+description: "在无根越狱的 arm64 iPhone 上构建、安装并测试 DeepSeek Harness 应用及其内置命令行工具。"
 ---
 
-# iPhone 版 DSH Local
+# iPhone 版 DeepSeek Harness
 
 [English](README.md) | 中文
 
 ## 概述
 
-DSH Local 在 UIKit 应用的 WebKit 视图中运行 Harness 的 Web 配置。应用会启动独立的 Node 进程，监听回环地址上的随机端口。独立命令 `dsh-theos` 用于运行命令行界面。
+在主屏幕上打开 **DeepSeek Harness**。UIKit 应用会启动 Harness，自动登录仅监听回环地址的本地主机，在 WKWebView 中显示工作区选择器。一个 Debian 软件包安装应用和可选的 `dsh` 命令，两者共用同一份 Harness。
 
 ## 目录
 
@@ -20,39 +20,48 @@ DSH Local 在 UIKit 应用的 WebKit 视图中运行 Harness 的 Web 配置。�
 <a id="install"></a>
 ## 构建与安装
 
-在手机上以 `mobile` 用户身份进入 `apps/ios` 目录，运行以下命令。已测试的环境为无根越狱的 iOS 15.6.1，使用 `/var/mobile/theos` 中的 Theos、`iPhoneOS15.6` SDK 路径、Clang 和 LLVM 16、GNU Make、Bash、Python 3、`ldid`、`dpkg-deb`、`uikittools` 以及 `26.13.0-2` 版 `node26`。文件搜索使用无根环境中的 `ripgrep`。
+使用运行 iOS 15 或更高版本的无根越狱 arm64 iPhone，安装 `uikittools` 和 [node26 26.13.0-2](https://github.com/Justintunsday/opencode-ios/releases/tag/v2.2.5-ios.6-node26)。`node26_26.13.0-2_iphoneos-arm64.deb` 的 SHA-256 为 `8e9979639645fb57262653c84dd705a0fab12acf3e8e4e8b9cb5f7ef793f63b9`。请保留此运行时。文件搜索需要无根版 `ripgrep`。
+
+在 `apps/ios` 目录下用 Theos、GNU Make、Python 3.10+、`ldid` 和 `dpkg-deb` 构建。macOS 上使用 Xcode 16.4、18.5 SDK 和 Node 22.22 或更高版本。手机上以 `mobile` 身份构建，使用 `/var/mobile/theos` 下的 Theos、`iPhoneOS15.6` SDK 路径、Clang 和 LLVM 16、Bash 及 node26。
 
 ```sh
-LC_ALL=C make package
-python3 tools/install_mobile.py packages/com.davghz.dsh.theos_0.3.0~rc.3-1_iphoneos-arm64.deb
-uiopen --bundleid com.davghz.dsh.theos
-"$HOME/bin/dsh-theos" --version
+make package
+make test-package
 ```
 
-替换前请关闭 DSH Local。安装脚本会注册 `/var/jb/var/mobile/Applications/DSHLocal.app`，并在 `/var/jb/var/mobile/bin` 下创建命令行快捷方式。该安装归 mobile 用户所有，不写入系统软件包数据库。命令行显示的版本为 `0.3.0-rc.3`。
+如果在 Mac 上构建，请将 `packages/` 复制到手机。关闭旧版 Harness 应用，在手机上校验安装包并用 dpkg 安装。软件包会自动注册图标。已有旧版的用户请在验证新应用后按[升级指南](../../docs/upgrade-guide/v0.3.0-rc.3/ios-install/guide.zh.md)清理旧文件。
+
+```sh
+(cd packages && sha256sum -c SHA256SUMS)
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-2_iphoneos-arm64.deb
+```
 
 <a id="usage"></a>
 ## 使用应用
 
-选择工作区，然后在**设置 → 模型**中配置服务商。使用自定义网关时，请选择对应的 API 协议并填写准确的模型 ID。应用和命令行各自使用独立的配置。
+选择工作区，在**设置 → 模型**中配置服务提供商。应用将会话保存在 `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`，启动目录为同级的 `Workspace`。命令行工具 `/var/jb/usr/bin/dsh` 默认使用 `$HOME/.dsh`，可通过 `DSH_HOME` 指定其他目录。
 
-应用将会话保存在 `/var/mobile/Library/Application Support/DSHLocal/.dsh` 下，起始目录是同级的 `Workspace` 文件夹。除非已设置 `DSH_HOME`，否则命令行默认使用 `$HOME/.dsh-theos`。
-
-如果 iOS 回收了 WebKit 进程，应用会在回到前台时重新打开本地入口页面。若此时显示工作区页面，可从侧边栏重新打开已保存的会话。如果服务器退出或恢复失败，请轻点**重试**。
+应用在前台可以重启意外退出的主机进程，或重新加载连接中断的页面。若恢复失败，请轻点**重试**，从侧边栏重新打开会话。当应用关闭管道或退出时，主机进程随之退出。
 
 <a id="checks"></a>
 ## 在设备上运行检查
 
+在手机源码目录下以 `mobile` 身份运行以下命令。第一条命令需要已缓存的依赖归档。第二条命令用临时配置和回环地址上的模拟模型服务测试已安装的运行时，随后打开应用，检查注册信息、页面认证、内容渲染、WebSocket 连接及唯一的子进程。测试无需提供商密钥。
+
 ```sh
-LC_ALL=C make test-host OFFLINE=1
-LC_ALL=C make test-installed
+make test-host OFFLINE=1
+make test-installed
 ```
 
-第一条命令检查原生进程的启动、取消和子进程清理。第二条命令检查已安装的 Node 运行环境、文件锁、子进程、全新浏览器状态下的 Web 登录、流式响应和会话恢复。测试使用临时配置和回环地址上的模拟模型服务，无需服务商密钥。
+确保没有任务正在运行，且工作区选择器可见，再执行 `python3 tests/app.py --lifecycle`。测试会中断主机进程，分别强制退出和终止应用，检查清理结果并重新启动。工作区旁的 `status.json` 只记录阶段、状态码、进程 ID 和就绪标志。
+
+迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,942,684 字节的相同归档，SHA-256 为 `5c0200f985741778675fde04385e13df46083f917d9cf7982af145ae2c62055a`。
 
 <a id="development"></a>
 ## 开发说明
 
-构建脚本会根据 `runtime.lock` 校验发布包，应用 `tools/adapt.mjs` 中的 iOS 适配，并为应用签名。发布包缓存在仓库的 `.cache/ios/npm` 目录下后，可运行 `LC_ALL=C make package OFFLINE=1` 离线构建。
+本目录维护唯一的 iOS 移植版。它沿用 DSH Local 锁定的运行时、英文和简体中文界面、紧凑布局、WebKit 恢复机制和会话测试，整合独立版的应用标识、dpkg 注册、严格的登录检查、主机自动重启、Safari 语法检查和生命周期测试。包名和应用标识均为 `com.davghz.deepseekharness`，安装路径为 `/var/jb/Applications/DeepSeekHarness.app`。
 
-该移植版使用越狱权限，尚无 iOS 进程沙盒后端。请使用可信工作区。当前不支持交互式 PTY 会话、Sharp 图片处理、本地 Sherpa 语音识别和 pnpm 插件管理。
+构建脚本根据 `runtime.lock` 中的 647 条记录校验 640 个归档，适配已发布的 0.3.0-rc.3 CLI 和网页资源。它会检查 191 个客户端脚本，转换 22 个静态块和五个正则表达式字面量，在网页启动前加载特性检测脚本。归档缓存到仓库的 `.cache/ios/npm` 后，可用 `make -B package OFFLINE=1` 重新构建。请在同一工具链下比较校验值。Mac 和手机使用不同的 SDK 和签名工具。
+
+只使用可信的工作区。应用具备越狱权限，缺少 iOS 进程沙箱支持。实验性 node26 运行时以单线程模式运行并访问内部加载器。交互式 PTY、Sharp 图像处理、本地 Sherpa 语音识别和 pnpm 插件管理不可用。WebKit 测试对 PDF 脚本只检查语法。

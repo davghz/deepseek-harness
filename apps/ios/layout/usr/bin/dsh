@@ -3,10 +3,9 @@ set -eu
 umask 077
 export PATH="/var/jb/usr/bin:/var/jb/bin${PATH:+:$PATH}"
 : "${HOME:=/var/mobile}"
-: "${DSH_HOME:=$HOME/.dsh-theos}"
-: "${DSH_AGENTS_HOME:=$DSH_HOME/agents}"
+: "${DSH_HOME:=$HOME/.dsh}"
 : "${DSH_TELEMETRY_DISABLED:=1}"
-export HOME DSH_HOME DSH_AGENTS_HOME DSH_TELEMETRY_DISABLED
+export HOME DSH_HOME DSH_TELEMETRY_DISABLED
 self=$(realpath "$0")
-dir=${self%/usr/bin/dsh-theos}/Applications/DSHLocal.app/Runtime
+dir=${self%/usr/bin/dsh}/Applications/DeepSeekHarness.app/Runtime
 exec /var/jb/bin/sh "$dir/node" "$dir/launch.mjs" "$@"
