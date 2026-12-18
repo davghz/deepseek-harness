@@ -33,8 +33,10 @@ make test-package
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-2_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-3_iphoneos-arm64.deb
 ```
+
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-3)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-3_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
@@ -55,7 +57,9 @@ make test-installed
 
 确保没有任务正在运行，且工作区选择器可见，再执行 `python3 tests/app.py --lifecycle`。测试会中断主机进程，分别强制退出和终止应用，检查清理结果并重新启动。工作区旁的 `status.json` 只记录阶段、状态码、进程 ID 和就绪标志。
 
-迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,942,684 字节的相同归档，SHA-256 为 `5c0200f985741778675fde04385e13df46083f917d9cf7982af145ae2c62055a`。
+迁移后运行 `python3 tests/app.py --single` 检查残留的注册信息、软件包和启动脚本。在运行无根越狱 iOS 15.6.1 的 iPhone X 上，已安装的应用显示了工作区选择器，主机进程被终止后自动恢复。强制退出和正常终止应用后均未残留主机进程。安装测试加载了 93 个入口和三个插件批次，使用模拟服务完成流式响应和会话恢复，未连接真实模型服务。两次 macOS 构建均生成了 24,942,668 字节的相同归档，SHA-256 为 `4ef30c349a99cfbb782c418bd7afc96bc188709a996edb3f32c6fc50da5fb463`。
+
+修订版 3 将超过 512 行的纯文本草稿恢复到同一个保留换行的文本节点中。在临时工作区粘贴较长的多行草稿，重新加载页面，检查每行文本是否仍可编辑。反复打开侧边栏、搜索会话并关闭搜索框。在 WebKit 15 上，工作区和侧边栏按钮都应留在屏幕内。
 
 <a id="development"></a>
 ## 开发说明

@@ -19,7 +19,7 @@ DIST = ROOT / "packages"
 WORK = ROOT / "build"
 
 ID = "com.davghz.deepseekharness"
-VERSION = "0.3.0~rc.3-2"
+VERSION = "0.3.0~rc.3-3"
 DEB = DIST / f"{ID}_{VERSION}_iphoneos-arm64.deb"
 BUNDLE = Path("var/jb/Applications/DeepSeekHarness.app")
 

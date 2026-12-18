@@ -18,6 +18,11 @@ const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
 const tag = '<script src="./assets/ios.js"></script>'
 assert(html.includes(tag) && html.indexOf(tag) < html.indexOf('<script type="module"'))
 
+// A supporting browser takes the last declaration. Older WebKit ignores
+// the unsupported value and must still clip the closed panel.
+const sidebar = fs.readFileSync(path.join(root, 'dsh-client-ui-sidebar-right/lib/client.js'), 'utf8')
+assert.match(sidebar, /right:0;overflow:hidden;overflow:clip\}[^{}]*:not\(\[data-sidebar-right-open\]\)/u)
+
 const files = clients(root)
 assert.equal(files.length, 192)
 let fields = 0

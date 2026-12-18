@@ -23,6 +23,7 @@ test-package:
 	python3 tests/package.py
 	python3 tests/retire.py
 	$(NODE) tests/webkit.mjs build/Runtime
+	$(NODE) tests/draft.mjs build/Runtime
 
 test-host: runtime
 	$(MAKE) -f Theos.mk build/host-test

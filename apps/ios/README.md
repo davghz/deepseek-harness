@@ -33,8 +33,10 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-2_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.3-3_iphoneos-arm64.deb
 ```
+
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.3-3), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.3-3_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
@@ -55,7 +57,9 @@ make test-installed
 
 With no work in progress and the workspace picker visible, run `python3 tests/app.py --lifecycle` to interrupt the host, force-quit and terminate the app, check cleanup and relaunch. The app writes only stages, codes, process IDs and readiness flags to `status.json` next to its workspace.
 
-After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,942,684-byte archive with SHA-256 `5c0200f985741778675fde04385e13df46083f917d9cf7982af145ae2c62055a`.
+After migration, run `python3 tests/app.py --single` to check for leftover registrations, packages and launchers. On an iPhone X running rootless iOS 15.6.1, the installed app reached the workspace picker and recovered from host termination. Both forced and graceful exits left zero app-owned hosts. The installed tests loaded 93 entries and three plugin batches, then streamed and resumed a session against the fixture. They did not contact a live provider. Two macOS builds produced the same 24,942,668-byte archive with SHA-256 `4ef30c349a99cfbb782c418bd7afc96bc188709a996edb3f32c6fc50da5fb463`.
+
+Revision 3 restores plain drafts longer than 512 lines in one pre-wrapped text node. To check recovery in a disposable workspace, paste a long multiline draft, reload the view and verify that all lines remain editable. Open the sidebar, search for a session and dismiss the search repeatedly. On WebKit 15 the workspace and sidebar opener should stay onscreen.
 
 <a id="development"></a>
 ## Dev Note

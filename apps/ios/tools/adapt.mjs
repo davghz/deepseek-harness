@@ -89,12 +89,25 @@ rewrite('dsh-web-app/lib/startup.js', src => {
 // The workspace picker mounts after onboarding. Its accessible name is localized.
 // The header mask prints as a black rectangle on iOS 15. Keep its overflow clip.
 rewrite('dsh-client-ui-conversation/lib/client.js', src => {
+  // Restoring thousands of paragraph elements stalls WebKit 15. Keep large
+  // plain drafts in one pre-wrapped text node as the paste path does. The
+  // semantic draft, including blank lines and the end caret, stays intact.
+  src = replace(src,
+    'for(const line of text.split(`\n`)){const paragraph=es$1();',
+    'const lines=text.split(`\n`,513);for(const line of lines.length>512?[text]:lines){const paragraph=es$1();')
   src = replace(src, '"aria-label":t(`hero.chooseWorkspace`)',
     '"data-ios-workspace":"1","aria-label":t(`hero.chooseWorkspace`)')
   return replace(src,
     'mask-image:linear-gradient(to left, transparent calc(.3 * var(--title-cluster-fade)), #000 var(--title-cluster-fade));',
     'mask-image:none;')
 })
+
+// In WebKit 15, the translated closed right panel adds a viewport to the
+// frame's scroll width. Revealing a search caret can then push the entire
+// workspace offscreen. Contain the overflow at the panel, preserving clip
+// on engines that support it.
+rewrite('dsh-client-ui-sidebar-right/lib/client.js', src => replace(src,
+  'right:0;overflow:clip}', 'right:0;overflow:hidden;overflow:clip}'))
 
 // WebKit 15 lacks container queries. Respect the preset's compact breakpoint.
 rewrite('dsh-client-ui-agent-preset/lib/client.js', src => {
