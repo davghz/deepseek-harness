@@ -1,6 +1,7 @@
 /** Adapt the verified workspace artifacts. Every edit checks its input. */
 import assert from 'node:assert/strict'
 import { legacyRange } from './media.mjs'
+import { patchModelMenu } from './model-menu.mjs'
 import { patchImages } from './image.mjs'
 import { patchTerminalKeys } from './terminal-keys.mjs'
 import { patchTerminal } from './terminal.mjs'
@@ -31,6 +32,20 @@ function section(source, start, end, text) {
   assert(left >= 0 && right > left && left === source.lastIndexOf(start), `Missing section ${start}`)
   return source.slice(0, left) + text + source.slice(right)
 }
+
+// A saved default and an older session can each name the retired iPhone route.
+// Keep lastUsed factual, and retire a pending choice after its native request.
+const selectionImport = "import { iosSelection } from '../../../../selection.mjs'\n"
+rewrite('dsh-agent-default-model/lib/index.js', src => selectionImport + replace(src,
+  'function selection(settings) {',
+  'function selection(settings) {\n  settings = iosSelection(settings);'))
+rewrite('dsh-agent/lib/index.js', src => {
+  src = replace(src, 'next: state.pending ?? state.lastUsed', 'next: iosSelection(state.pending ?? state.lastUsed)')
+  src = replace(src, 'return state.pending ?? state.lastUsed;', 'return iosSelection(state.pending ?? state.lastUsed);')
+  return selectionImport + replace(src,
+    'const pending = sameModelSelection(state.pending, lastUsed) ? null : state.pending;',
+    'const pending = sameModelSelection(state.pending, lastUsed) || sameModelSelection(iosSelection(state.pending), lastUsed) ? null : state.pending;')
+})
 
 // Keep the existing pi-ai adapter, provider ids and model catalog in both profiles.
 renameSync(join(root, 'device-models.mjs'), join(modules, 'dsh-llm-pi-ai/lib/device-models.mjs'))
@@ -85,6 +100,11 @@ rewrite('dsh-experimental-speech-to-text-sensevoice/lib/index.js', src => replac
   const { lock, modelRoot, paths } = resolveRuntime(config);`))
 rewrite('dsh-sandbox-local/lib/index.js', src => replace(src,
   'darwin: ["seatbelt"],', 'darwin: ["seatbelt"], ios: [],'))
+// The app already creates this private folder. iOS has no desktop Documents
+// lookup command. Respect explicit directory overrides and existing workspaces.
+rewrite('dsh-api-workspace-controller/lib/index.js', src => replace(src,
+  'let directory = documentsDirectory;',
+  'if (platform === "ios" && documentsDirectory === undefined) return paths.join(internals.home ?? homedir(), "Workspace");\n  let directory = documentsDirectory;'))
 rewrite('dsh-host-directory-picker-auto/lib/index.js', src => replace(src,
   'if (facts.platform === "darwin" || facts.platform === "win32") return "native";',
   'if (facts.platform === "ios") return "browse";\n\tif (facts.platform === "darwin" || facts.platform === "win32") return "native";'))
@@ -194,5 +214,6 @@ async function runInWorker(message, settle2) {
 `)
 })
 
+patchModelMenu(rewrite, replace, compact)
 patchTerminalKeys(root, modules, rewrite, replace, section)
 patchClients(root)

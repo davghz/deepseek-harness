@@ -49,6 +49,16 @@ assert.match(models, /_addModes \[role=tablist\]\{[^}]*grid-auto-columns:minmax\
 const row = models.match(/@container [\w-]+_model-row \(width<=440px\)\{((?:[^{}]+\{[^{}]+\})+)\}/)
 assert(row && row[1].includes('_modelNameLabel{display:block}'))
 assert(models.includes('@supports not (container-type:inline-size){@media(max-width:440px){' + row[1] + '}}'))
+const picker = bundle('client-ui-model-selection')
+const scope = picker.match(/\.([\w-]+)_trigger\{anchor-name:var\(--dsh-model-anchor\)/)?.[1]
+assert(scope)
+assert(picker.includes(`@supports not (position-area:top span-left){.${scope}_menu[data-model-menu]{`
+  + 'right:12px;bottom:72px;margin:0;max-width:min(420px,100vw - 24px);max-height:min(360px,100vh - 96px);overflow-y:auto}}'))
+assert(picker.includes(`@supports not (container-type:inline-size){@media(max-width:460px){.${scope}_trigger{max-width:max(106px,100vw - 212px)}}}`))
+assert.match(bundle('client-ui-conversation'),
+  /@media\(max-width:560px\)\{\.([\w-]+)_tools,\.\1_modes,\.\1_trailing\{gap:8px\}/)
+assert.match(bundle('client-ui-permission-presets'),
+  /@media\(max-width:460px\)\{\.([\w-]+)_triggerIcon~\.\1_triggerLabel\{display:none\}/)
 const filesPane = bundle('client-ui-sidebar-files')
 assert(filesPane.includes('const FULLSCREEN_QUERY=`(max-width:767.98px)`'))
 assert(filesPane.includes('window.matchMedia(`(max-width:767.98px)`)'))
@@ -84,7 +94,7 @@ for (const file of files) {
 assert.equal(fields, 22)
 assert.equal(queries, 38)
 assert.equal(responsive, 19)
-console.log('PASS compact Settings, model editor, 38 media queries across 19 bundles and 3 JS checks')
+console.log('PASS compact Settings, model editor and picker, 38 media queries across 19 bundles and 3 JS checks')
 
 // Compare native modern semantics against the shipped substitutions, including
 // global lastIndex, captures and the use of .test() in the goal plugin.

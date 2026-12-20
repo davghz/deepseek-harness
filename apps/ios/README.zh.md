@@ -38,17 +38,21 @@ make test-package
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-8_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-9_iphoneos-arm64.deb
 ```
 
-如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-8)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-8_iphoneos-arm64.deb` 安装下载的软件包。
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-9)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-9_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
 
 要登录 DeepSeek，请打开侧边栏，轻点账号菜单并选择**登录**。应用会在系统浏览器（默认为 Safari）中打开授权页面。请保持 Harness 运行，以便本地主机接收回调。要停止登录，请回到 Harness 并轻点**取消**。打开其他外部 HTTPS 链接时，应用会先请求确认。
 
-选择工作区，在**设置 → 模型**中配置服务提供商。应用将会话保存在 `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`，启动目录为同级的 `Workspace`。命令行工具 `/var/jb/usr/bin/dsh` 默认使用 `$HOME/.dsh`，可通过 `DSH_HOME` 指定其他目录。
+首次启动时，Harness 会将应用已有的 `~/Workspace` 目录用作默认工作区。应用将会话保存在 `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`。命令行工具 `/var/jb/usr/bin/dsh` 默认使用 `$HOME/.dsh`，可通过 `DSH_HOME` 指定其他目录。
+
+打开工作区，新建或继续一个会话。在聊天输入框中轻点当前模型名称或**请选择模型**。如果先弹出菜单，请轻点**模型**。从列表中选择所需的模型。也可以在输入框中键入 `/model`，再轻点建议列表中的**模型**。如需配置提供商，请打开**设置 → 模型**。
+
+如果保存的默认模型或会话所选模型为 `ios-claude/claude-code`，Harness 会在读取时将其识别为 `anthropic/claude-sonnet-4-6`（Claude Sonnet 4.6）。会话历史记录和其他提供商设置保持不变。
 
 以 `mobile` 身份登录 Claude Code 或 Codex 后，重新打开 Harness。在 **Anthropic**（`anthropic`）或 **OpenAI Codex**（`openai-codex`）下选择模型。Harness 保留已有的服务提供商设置和模型列表，优先使用显式配置的 Harness 凭据。如果内置模型没有配置 Harness 凭据，已安装的命令将使用现有登录状态和所选模型 ID。账号需要有权访问该模型。
 
@@ -72,6 +76,8 @@ make test-host OFFLINE=1
 make test-installed
 ```
 
+在装有 Theos 的手机上运行 `make test-picker`，即可在 WebKit 中打开临时 Web 配置。测试会检查首次启动、旧版 Claude 设置、模型名称是否可见以及 Claude 选项能否选中，不会发送提示。
+
 如果两个命令都已登录，运行 `make test-logins` 会向每个提供商分别发送一条纯文本提示和一条带测试图片的提示。测试会检查返回的工具调用请求，不会执行该工具。此检查会占用账号额度，可能产生费用。
 
 确保没有任务正在运行，且工作区选择器可见，再执行 `python3 tests/app.py --lifecycle`。测试会中断主机进程，分别强制退出和终止应用，检查清理结果并重新启动。工作区旁的 `status.json` 只记录阶段、状态码、进程 ID 和就绪标志。
@@ -85,7 +91,7 @@ make test-installed
 
 构建脚本从合并后的工作树打包 380 个工作区包，按 `runtime.lock` 校验 263 个外部依赖。应用在 `Runtime/source.json` 中记录 master 提交、源码提交和客户端构建摘要。`Runtime/dependencies.json` 列出归档哈希和已应用的运行时补丁。合并新版 master 或修改 Harness 源码后请重新运行 `make prepare`。
 
-WebKit 15 检查覆盖 190 个客户端脚本、22 个静态块和五个正则表达式字面量。构建脚本转换 19 个客户端包中的 38 条媒体查询和三处 JavaScript 媒体条件判断。严格不等式的边界向内偏移 0.02 个 CSS 像素。在不支持容器查询的浏览器中，预设标签、外观卡片、模型编辑器和任务推荐会改用视口宽度判断布局。
+WebKit 15 检查覆盖 190 个客户端脚本、22 个静态块和五个正则表达式字面量。构建脚本转换 19 个客户端包中的 38 条媒体查询和三处 JavaScript 媒体条件判断。严格不等式的边界向内偏移 0.02 个 CSS 像素。在不支持容器查询的浏览器中，预设标签、聊天控件、外观卡片、模型编辑器和任务推荐会改用视口宽度判断布局。在 iOS 15 上，模型菜单通过固定边距保持在屏幕可见范围内。
 
 侧边栏终端使用独立实现的原生伪终端（PTY），设计灵感来自 T3rm。图片附件由 iOS 原生 ImageIO 解码、校正方向并缩放。键盘听写由 iOS 提供。Harness 不支持本地 Sherpa 语音识别。
 

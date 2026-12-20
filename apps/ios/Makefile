@@ -11,7 +11,7 @@ endif
 APP := /var/jb/Applications/DeepSeekHarness.app
 OFFLINE_FLAG := $(if $(filter 1,$(OFFLINE)),--offline)
 
-.PHONY: prepare package runtime test-package test-host test-installed test-node test-runtime test-logins
+.PHONY: prepare package runtime test-package test-host test-picker test-installed test-node test-runtime test-logins
 prepare:
 	python3 tools/check-master.py $(OFFLINE_FLAG)
 	cd ../.. && pnpm run build:official
@@ -36,11 +36,16 @@ test-package:
 	$(NODE) tests/terminal-keys.mjs build/Runtime
 	$(NODE) tests/draft.mjs build/Runtime
 	$(NODE) tests/device-models.mjs build/Runtime
+	$(NODE) tests/model-selection.mjs build/Runtime
 
 test-host: runtime
 	$(MAKE) -f Theos.mk build/host-test
 	@set -eu; home=$$(mktemp -d); trap 'rm -rf "$$home"' EXIT; \
 		build/host-test "$$PWD/build/Runtime" "$$home"
+
+test-picker:
+	$(MAKE) -f Theos.mk build/picker-test
+	python3 tests/picker.py "$(APP)/Runtime"
 
 test-node: runtime
 	/var/jb/bin/sh build/Runtime/node tests/node.mjs

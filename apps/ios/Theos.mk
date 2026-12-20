@@ -60,3 +60,8 @@ build/Runtime/dsh-pty: Helpers/pty.c
 	@mkdir -p build/Runtime
 	$(TARGET_CC) $(HELPER_FLAGS) $< -o $@
 	ldid -S $@
+
+build/picker-test: tests/picker.m Sources/DSHHost.m Sources/DSHHost.h
+	@mkdir -p build
+	$(TARGET_CC) $(HOST_FLAGS) tests/picker.m Sources/DSHHost.m -framework Foundation -framework WebKit -framework UIKit -o $@
+	ldid -S $@

@@ -38,17 +38,21 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-8_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-9_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-8), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-8_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-9), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-9_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
 
 To sign in to DeepSeek, open the sidebar, tap the account menu and choose **Sign in**. The app opens the authorization page in the system browser (Safari by default). Keep Harness running so its local host can receive the callback. To stop, return to Harness and tap **Cancel**. Other external HTTPS links ask for confirmation.
 
-Choose a workspace and configure a provider under **Settings → Models**. The app stores sessions under `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`. It starts in the adjacent `Workspace` directory. The CLI at `/var/jb/usr/bin/dsh` defaults to `$HOME/.dsh` unless you set `DSH_HOME`.
+On first launch, Harness uses the app’s existing `~/Workspace` directory as the default workspace. The app stores sessions in `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`. The CLI at `/var/jb/usr/bin/dsh` defaults to `$HOME/.dsh` unless you set `DSH_HOME`.
+
+Open a workspace and start or resume a session. In the chat composer, tap the current model name or **Select model**. If a menu opens first, tap **Model**. Choose a model from the list. You can also type `/model` and tap the **Model** suggestion. Configure providers under **Settings → Models**.
+
+If the saved default or a session’s model selection is `ios-claude/claude-code`, Harness reads it as `anthropic/claude-sonnet-4-6` (Claude Sonnet 4.6). This leaves session history and other provider settings unchanged.
 
 Sign in to Claude Code or Codex as `mobile` and reopen Harness. Pick a model under **Anthropic** (`anthropic`) or **OpenAI Codex** (`openai-codex`). Harness preserves your provider settings and model list. Explicit Harness credentials take precedence. For a built-in model with no Harness credentials, the installed command uses its existing login and the selected model ID. Your account must have access to that model.
 
@@ -72,6 +76,8 @@ make test-host OFFLINE=1
 make test-installed
 ```
 
+Run `make test-picker` on a phone with Theos to open a disposable Web profile in WebKit. It checks first launch, the retired Claude setting, the visible model name and a selectable Claude row without sending a prompt.
+
 With both CLIs signed in, `make test-logins` sends each provider a text prompt and a separate prompt with a test image. It checks the resulting tool request without executing the tool. This optional test uses account quota and may incur charges.
 
 With no work in progress and the workspace picker visible, run `python3 tests/app.py --lifecycle` to interrupt the host, force-quit and terminate the app, check cleanup and relaunch. The app writes only stages, codes, process IDs and readiness flags to `status.json` next to its workspace.
@@ -85,7 +91,7 @@ This directory maintains the single iOS port. It combines DSH Local’s locked r
 
 The build packs 380 workspace packages from the merged checkout and verifies 263 external dependencies against `runtime.lock`. The app records the master commit, source commit and client build digest in `Runtime/source.json`. The inventory in `Runtime/dependencies.json` includes archive hashes and applied runtime patches. Run `make prepare` again after merging a new master or changing Harness source.
 
-The WebKit 15 checks cover 190 client scripts, 22 static blocks and five regex literals. The build converts 38 media queries across 19 bundles and three JavaScript media checks. Strict bounds move inward by 0.02 CSS pixels. The preset label, appearance cards, model editor and task recommendations use viewport fallbacks on browsers without container queries.
+The WebKit 15 checks cover 190 client scripts, 22 static blocks and five regex literals. The build converts 38 media queries across 19 bundles and three JavaScript media checks. Strict bounds move inward by 0.02 CSS pixels. The preset label, chat controls, appearance cards, model editor and task recommendations use viewport fallbacks on browsers without container queries. On iOS 15, the model menu uses fixed screen margins to stay in view.
 
 The sidebar terminal uses an independent native pseudoterminal (PTY) implementation inspired by T3rm. Native ImageIO decodes, orients and resizes image attachments. iOS provides keyboard dictation. Local Sherpa speech recognition is unavailable.
 
