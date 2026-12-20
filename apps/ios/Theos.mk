@@ -61,7 +61,7 @@ build/Runtime/dsh-pty: Helpers/pty.c
 	$(TARGET_CC) $(HELPER_FLAGS) $< -o $@
 	ldid -S $@
 
-build/picker-test: tests/picker.m Sources/DSHHost.m Sources/DSHHost.h
+build/picker-test: tests/picker.m Sources/DSHHost.m Sources/DSHHost.h Sources/DSHPageColors.m Sources/DSHPageColors.h
 	@mkdir -p build
-	$(TARGET_CC) $(HOST_FLAGS) tests/picker.m Sources/DSHHost.m -framework Foundation -framework WebKit -framework UIKit -o $@
+	$(TARGET_CC) $(HOST_FLAGS) tests/picker.m Sources/DSHHost.m Sources/DSHPageColors.m -framework Foundation -framework WebKit -framework UIKit -o $@
 	ldid -S $@

@@ -21,7 +21,12 @@
   if (!menu) {
     if (!reachable(button) || !button.innerText.trim()) return 'model name'
     if (!button.querySelector(sonnet)) return 'legacy selection'
-    if (window.dshTestSelected) return 'passed'
+    if (window.dshTestSelected) {
+      // Only the disposable document changes. Do not write a theme preference.
+      document.body.toggleAttribute('data-ds-dark-theme', false)
+      one('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor
+      return 'light edges'
+    }
     button.click()
     return 'opening menu'
   }

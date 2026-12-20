@@ -1,6 +1,7 @@
 #import "DSHController.h"
 #import "DSHHost.h"
 #import "DSHBrowser.h"
+#import "DSHPageColors.h"
 #import <WebKit/WebKit.h>
 #import <unistd.h>
 
@@ -14,6 +15,7 @@ static NSString *const Connection = @"dshConnection";
     DSHHost *_host;
     WKWebView *_browser;
     WKWebView *_popup;
+    DSHPageColors *_colors;
     NSURL *_entry;
     UIView *_cover;
     UIActivityIndicatorView *_spinner;
@@ -32,12 +34,16 @@ static NSString *const Connection = @"dshConnection";
     int _failureCode;
 }
 
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    return _cover.hidden && _colors ? _colors.statusBarStyle : UIStatusBarStyleDefault;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    self.view.backgroundColor = DSHPageColors.loadingBackground;
     _cover = [[UIView alloc] initWithFrame:self.view.bounds];
     _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _cover.backgroundColor = UIColor.systemBackgroundColor;
+    _cover.backgroundColor = DSHPageColors.loadingBackground;
     [self.view addSubview:_cover];
 
     UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon60x60"]];
@@ -113,6 +119,7 @@ static NSString *const Connection = @"dshConnection";
 
 - (void)showLoading {
     _cover.hidden = NO;
+    [self setNeedsStatusBarAppearanceUpdate];
     _message.hidden = YES;
     _retry.hidden = YES;
     [_spinner startAnimating];
@@ -157,6 +164,7 @@ static NSString *const Connection = @"dshConnection";
     _browser.navigationDelegate = nil;
     [_browser.configuration.userContentController removeScriptMessageHandlerForName:Connection];
     [_browser stopLoading];
+    _colors = nil;
     [_browser removeFromSuperview];
     _browser = nil;
     _entry = nil;
@@ -172,6 +180,7 @@ static NSString *const Connection = @"dshConnection";
     [self detachPage];
     [_host stop];
     _cover.hidden = NO;
+    [self setNeedsStatusBarAppearanceUpdate];
     [_spinner stopAnimating];
     _message.text = NSLocalizedString(key, nil);
     _message.hidden = NO;
@@ -236,7 +245,7 @@ static NSString *const Connection = @"dshConnection";
     _browser.UIDelegate = self;
     _browser.allowsLinkPreview = NO;
     _browser.opaque = NO;
-    _browser.backgroundColor = UIColor.systemBackgroundColor;
+    _colors = [[DSHPageColors alloc] initWithBrowser:_browser controller:self];
     _browser.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _browser.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view insertSubview:_browser belowSubview:_cover];
@@ -376,7 +385,9 @@ static NSString *const Connection = @"dshConnection";
     if (_loaded && _mounted && _connected) {
         [_timeout invalidate];
         _wasReady = YES;
+        BOOL showingCover = !_cover.hidden;
         _cover.hidden = YES;
+        if (showingCover) [self setNeedsStatusBarAppearanceUpdate];
         [_spinner stopAnimating];
         [self record:@"ready" code:0];
     } else {

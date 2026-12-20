@@ -38,10 +38,10 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-9_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-10_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-9), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-9_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-10), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-10_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
@@ -49,6 +49,8 @@ For a [release download](https://github.com/davghz/deepseek-harness/releases/tag
 To sign in to DeepSeek, open the sidebar, tap the account menu and choose **Sign in**. The app opens the authorization page in the system browser (Safari by default). Keep Harness running so its local host can receive the callback. To stop, return to Harness and tap **Cancel**. Other external HTTPS links ask for confirmation.
 
 On first launch, Harness uses the app’s existing `~/Workspace` directory as the default workspace. The app stores sessions in `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`. The CLI at `/var/jb/usr/bin/dsh` defaults to `$HOME/.dsh` unless you set `DSH_HOME`.
+
+The background behind the status bar and home indicator follows the app theme. Controls stay within the safe area.
 
 Open a workspace and start or resume a session. In the chat composer, tap the current model name or **Select model**. If a menu opens first, tap **Model**. Choose a model from the list. You can also type `/model` and tap the **Model** suggestion. Configure providers under **Settings → Models**.
 
@@ -76,7 +78,7 @@ make test-host OFFLINE=1
 make test-installed
 ```
 
-Run `make test-picker` on a phone with Theos to open a disposable Web profile in WebKit. It checks first launch, the retired Claude setting, the visible model name and a selectable Claude row without sending a prompt.
+Run `make test-picker` on a phone with Theos to open a disposable Web profile in WebKit. It checks first launch, the retired Claude setting, the visible model name, a selectable Claude row and both safe area colors without sending a prompt.
 
 With both CLIs signed in, `make test-logins` sends each provider a text prompt and a separate prompt with a test image. It checks the resulting tool request without executing the tool. This optional test uses account quota and may incur charges.
 
