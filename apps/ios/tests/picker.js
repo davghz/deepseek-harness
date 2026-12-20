@@ -25,6 +25,22 @@
       // Only the disposable document changes. Do not write a theme preference.
       document.body.toggleAttribute('data-ds-dark-theme', false)
       one('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor
+      // An offscreen WKWebView suspends CSS transitions and animation frames.
+      // Finish the real drawer transitions and notify the page of the final layout.
+      if (document.hidden) {
+        new MutationObserver(() => {
+          const mask = one('[data-sidebar-mask]')
+          if (!mask) return
+          for (const node of [mask, mask.nextElementSibling]) {
+            for (const transition of node.getAnimations()) {
+              if (transition instanceof CSSTransition) transition.finish()
+            }
+          }
+          mask.dispatchEvent(new Event('transitionend', { bubbles: true }))
+        }).observe(document.body, {
+          subtree: true, attributeFilter: ['data-sidebar-collapsed', 'data-ds-dark-theme'],
+        })
+      }
       return 'light edges'
     }
     button.click()
