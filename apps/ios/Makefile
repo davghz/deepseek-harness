@@ -25,6 +25,7 @@ ifeq ($(OFFLINE_FLAG),)
 	@test -f ../../.cache/ios/workspace.json || $(MAKE) prepare
 endif
 	python3 tools/assemble.py $(OFFLINE_FLAG)
+	$(MAKE) -f Theos.mk build/Runtime/dsh-image build/Runtime/dsh-pty
 
 test-package:
 	python3 tests/check-master.py
@@ -32,6 +33,7 @@ test-package:
 	python3 tests/package.py
 	python3 tests/retire.py
 	$(NODE) tests/webkit.mjs build/Runtime
+	$(NODE) tests/terminal-keys.mjs build/Runtime
 	$(NODE) tests/draft.mjs build/Runtime
 	$(NODE) tests/device-models.mjs build/Runtime
 
@@ -42,15 +44,22 @@ test-host: runtime
 
 test-node: runtime
 	/var/jb/bin/sh build/Runtime/node tests/node.mjs
+	/var/jb/bin/sh build/Runtime/node tests/terminal.mjs
+	/var/jb/bin/sh build/Runtime/node tests/image.mjs
 
 test-runtime: runtime
 	python3 tests/runtime.py build/Runtime
+	python3 tests/plugin.py build/Runtime
 
 test-installed:
 	/var/jb/bin/sh "$(APP)/Runtime/node" tests/node.mjs
+	/var/jb/bin/sh "$(APP)/Runtime/node" tests/terminal.mjs
+	/var/jb/bin/sh "$(APP)/Runtime/node" tests/image.mjs
 	python3 tests/runtime.py "$(APP)/Runtime"
+	python3 tests/plugin.py "$(APP)/Runtime"
 	python3 tests/session.py /var/jb/usr/bin/dsh
 	python3 tests/app.py
 
 test-logins:
 	python3 tests/device-login.py /var/jb/usr/bin/dsh
+	/var/jb/bin/sh "$(APP)/Runtime/node" tests/device-tools.mjs --image

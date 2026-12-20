@@ -129,9 +129,9 @@ def check(runtime, home):
         assert "@deepseek-ai/dsh-llm-pi-ai" in config
         assert "workspace-write" in config and "approval: ask" in config
         assert patch.read_text() == "[] # test override\n" and not (profile / "node_modules").exists()
-    assert "pnpm" in command("plugin", status=2)
+    assert "11.28.5" in command("plugin", "--profile", "headless", "--version")
     assert "loopback" in command("web", "--host", "0.0.0.0", status=1)
-    print("PASS  CLI version, Web and headless help, plugin and bind restrictions", flush=True)
+    print("PASS  CLI version, Web and headless help, bundled pnpm and bind restrictions", flush=True)
     web(runtime, home)
     web(runtime, home)
 

@@ -1,10 +1,11 @@
-/** Run the release CLI with iOS package management disabled. */
+/** Run profile package operations with the app's pinned, single-threaded pnpm. */
 import { join } from 'node:path'
 import { runCli } from '@deepseek-ai/dsh/lib/bin.js'
 
-if (process.argv[2] === 'plugin') {
-  console.error('DeepSeek Harness does not include pnpm plugin management.')
-  process.exitCode = 2
-} else {
-  await runCli({ packageManager: { command: join(import.meta.dirname, 'no-plugins') } })
-}
+await runCli({
+  packageManager: {
+    command: '/var/jb/bin/sh',
+    args: [process.execPath, join(import.meta.dirname, 'node_modules/pnpm/dist/pnpm.mjs')],
+    env: { PNPM_MAX_WORKERS: '1' }
+  }
+})

@@ -19,7 +19,7 @@ DIST = ROOT / "packages"
 WORK = ROOT / "build"
 
 ID = "com.davghz.deepseekharness"
-VERSION = "0.3.0~rc.4-7"
+VERSION = "0.3.0~rc.4-8"
 DEB = DIST / f"{ID}_{VERSION}_iphoneos-arm64.deb"
 BUNDLE = Path("var/jb/Applications/DeepSeekHarness.app")
 
@@ -94,12 +94,13 @@ class NativeApp(unittest.TestCase):
         workspace = json.loads((ROOT.parents[1] / ".cache/ios/workspace.json").read_text())
         source = json.loads((runtime / "source.json").read_text())
         self.assertEqual(source, {k: workspace[k] for k in ("master", "commit", "client")})
-        self.assertEqual(len(inventory), 642)
+        self.assertEqual(len(inventory), 643)
         rows = {m["path"]: m for m in inventory}
         external = {tuple(line.split()) for line in (ROOT / "runtime.lock").read_text().splitlines()}
         self.assertEqual({(m["path"], m["version"], m["integrity"]) for m in inventory
                           if m["source"].startswith("https://registry.npmjs.org/")}, external)
         local = workspace["packages"]
+        self.assertEqual(rows["pnpm"]["version"], "11.28.5")
         self.assertEqual(len(local), 380)
         for name, member in local.items():
             self.assertEqual(rows[name]["source"], f"git:{source['commit']}:{member['directory']}")
@@ -113,11 +114,19 @@ class NativeApp(unittest.TestCase):
                       (runtime / "node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js").read_text())
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "notices/SOURCES.txt"):
             self.assertTrue((runtime / name).is_file())
-        for name in ("node", "no-plugins", "launch.mjs"):
+        for name in ("node", "launch.mjs"):
             self.assertEqual((runtime / name).read_bytes(), (ROOT / "runtime" / name).read_bytes())
         cli = self.root / "var/jb/usr/bin/dsh"
         self.assertEqual(cli.read_bytes(), (ROOT / "layout/usr/bin/dsh").read_bytes())
-        for file in [cli, runtime / "node", runtime / "no-plugins"]:
+        for name in ("dsh-pty", "dsh-image"):
+            helper = runtime / name
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
+            self.assertEqual(helper.read_bytes(), (WORK / "Runtime" / name).read_bytes())
+            self.assertEqual(output("llvm-lipo-16" if DEVICE else "lipo", "-archs", helper).strip(), "arm64")
+            commands = output("llvm-otool-16" if DEVICE else "otool", "-l", helper)
+            self.assertRegex(commands, r"minos\s+15\.0")
+            self.assertIn("LC_CODE_SIGNATURE", commands)
+        for file in [cli, runtime / "node"]:
             self.assertEqual(file.stat().st_mode & 0o777, 0o755)
 
     def test_browser_delegate(self):

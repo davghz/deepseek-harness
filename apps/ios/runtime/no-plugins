@@ -1,3 +1,0 @@
-#!/var/jb/bin/sh
-echo 'DeepSeek Harness does not include pnpm plugin management.' >&2
-exit 2

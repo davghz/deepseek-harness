@@ -100,6 +100,11 @@ def unpack(archive, target, name, version):
                 continue
             prefix, _, file = member.name.partition("/")
             file = file.removeprefix("./")
+            # pnpm's standalone JS bundles need neither node-gyp nor the
+            # desktop native extensions and executables in the npm archive.
+            if name == "pnpm" and file not in {"package.json", "LICENSE", "dist/pnpm.mjs",
+                                             "dist/worker.js", "dist/pnpmrc"}:
+                continue
             if (prefix not in ("package", name.split("/")[-1]) or not member.isfile() or
                     {"", ".", "..", "node_modules"}.intersection(file.split("/"))):
                 raise ValueError(f"Unexpected npm member {member.name!r} in {name}")

@@ -1,6 +1,6 @@
 /** Keyless checks for the built-in providers in the assembled iPhone runtime. */
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,20 +20,138 @@ function fake(route, script, status = 'echo \'{"loggedIn":true}\'') {
   }
 }
 
-async function reply(adapter, options) {
+async function reply(adapter, options, converted) {
   const events = []
-  for await (const chunk of deviceReply(adapter, options)) events.push(chunk)
+  for await (const chunk of deviceReply(adapter, options, converted)) events.push(chunk)
   return events
 }
 
-const replies = {
-  'anthropic': '{"type":"result","subtype":"success","is_error":false,"result":"ready"}',
-  'openai-codex': [
-    '{"type":"item.completed","item":{"type":"reasoning","text":"private-fixture"}}',
-    '{"type":"item.completed","item":{"type":"agent_message","text":"ready"}}',
-    '{"type":"turn.completed"}',
-  ].join('\n'),
+const read = name => readFileSync(join(location, name), 'utf8')
+
+function records(route, events) {
+  writeFileSync(join(location, 'events'), events.map(event => JSON.stringify(event)).join('\n'))
+  return fake(route, [
+    'set -e', 'test -z "$DSH_TEST_API_KEY"', 'test "$HOME" = /var/mobile',
+    'pwd -P > "$1/directory"', 'cat > "$1/input"', 'printf "%s\\n" "$@" > "$1/args"',
+    'if test -f response.json; then cat response.json > "$1/schema"; fi',
+    'if test -f input-0.png; then cat input-0.png > "$1/image"; fi',
+    'cat "$1/events"',
+  ].join('\n'), 'test "$HOME" = /var/mobile || exit 1; echo \'{"loggedIn":true}\'')
 }
+
+function answer(route, text, structured) {
+  if (route.provider === 'anthropic') {
+    return records(route, [
+      { type: 'result', subtype: 'success', is_error: false, result: text, structured_output: structured },
+    ])
+  }
+  return records(route, [
+    { type: 'item.completed', item: { type: 'reasoning', text: 'private-fixture' } },
+    { type: 'item.completed', item: { type: 'agent_message', text: structured ? JSON.stringify(structured) : text } },
+    { type: 'turn.completed' },
+  ])
+}
+
+function textEvents(...deltas) {
+  return [
+    { type: 'block-start', index: 0, blockType: 'text' },
+    ...deltas.map(text => ({ type: 'text-delta', index: 0, text })),
+    { type: 'block-end', index: 0, block: { type: 'text', text: deltas.join('') } },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ]
+}
+
+function prompt(claude) {
+  if (!claude) return read('input')
+  const input = JSON.parse(read('input'))
+  assert.equal(input.type, 'user')
+  assert.equal(input.message.role, 'user')
+  return input.message.content[0].text
+}
+
+async function verifyTools(route, options) {
+  const tool = {
+    name: 'lookup', description: 'Look up a label', deferLoading: true,
+    parameters: { type: 'object', properties: { label: { type: 'string' } }, required: ['label'], additionalProperties: false },
+  }
+  const update = type => ({ role: 'developer', content: [{ type, toolName: tool.name }] })
+  const request = {
+    ...options,
+    tools: [tool, { name: 'other', parameters: { type: 'object' } }],
+    messages: [update('tool-addition'), ...options.messages],
+  }
+  const call = { reply: '', tool: tool.name, arguments: '{"label":"example"}' }
+  const events = await reply(answer(route, '', call), request)
+  const id = events[1].id
+  assert(id)
+  assert.deepEqual(events, [
+    { type: 'block-start', index: 0, blockType: 'tool-call' },
+    { type: 'tool-call-delta', index: 0, id, name: tool.name, argumentsDelta: call.arguments },
+    { type: 'block-end', index: 0, block: { type: 'tool-call', id, name: tool.name, arguments: call.arguments } },
+    { type: 'finish', reason: { kind: 'tool-calls' } },
+  ])
+  const claude = route.provider === 'anthropic'
+  const args = read('args').split('\n')
+  const flag = args.indexOf(claude ? '--json-schema' : '--output-schema')
+  assert(flag > 0)
+  const schema = JSON.parse(claude ? args[flag + 1] : read('schema'))
+  assert.deepEqual(schema.required, ['reply', 'tool', 'arguments'])
+  assert.equal(schema.additionalProperties, false)
+  assert(!existsSync(read('directory').trim()))
+  assert(prompt(claude).includes(JSON.stringify(tool.parameters)))
+  assert(!read('args').includes(tool.description))
+
+  const cancelled = new AbortController()
+  const chunks = deviceReply(answer(route, '', call), { ...request, signal: cancelled.signal })
+  assert.equal((await chunks.next()).value.type, 'block-start')
+  cancelled.abort()
+  await assert.rejects(chunks.next(), { name: 'AbortError' })
+  assert(!existsSync(read('directory').trim()))
+  const failed = { role: 'toolResult', toolCallId: id, toolName: tool.name, isError: true, content: 'failed' }
+  await reply(answer(route, 'received'), options, { messages: [failed] })
+  const previous = JSON.parse(prompt(claude).split('\n')[1]).at(-1)
+  assert.equal(previous.toolName, tool.name)
+  assert.equal(previous.isError, true)
+  assert.equal(previous.toolCallId, id)
+
+  const structured = { reply: 'complete', tool: '', arguments: '' }
+  assert.deepEqual(await reply(answer(route, '', structured), request), textEvents('complete'))
+  await assert.rejects(reply(answer(route, '', { ...call, arguments: '{"label":1}' }), request),
+    { code: 'INVALID_TOOL_ARGUMENTS' })
+  await assert.rejects(reply(answer(route, '', { ...call, tool: 'unknown' }), request), { code: 'INVALID_RESPONSE' })
+  await assert.rejects(reply(answer(route, '', call), { ...request, messages: options.messages }),
+    { code: 'INVALID_RESPONSE' })
+  await assert.rejects(reply(answer(route, '', call), {
+    ...request, messages: [...request.messages, update('tool-removal')],
+  }), { code: 'INVALID_RESPONSE' })
+  assert(!prompt(claude).includes(tool.description))
+  const literal = JSON.stringify(call)
+  assert.deepEqual(await reply(answer(route, literal), options), textEvents(literal))
+}
+
+async function verifyImage(route, options) {
+  const bytes = Buffer.from('private image fixture')
+  const image = { type: 'image', mimeType: 'image/png', data: bytes.toString('base64') }
+  const converted = { messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, image] }] }
+  assert.deepEqual(await reply(answer(route, 'done'), options, converted), textEvents('done'))
+  const claude = route.provider === 'anthropic'
+  assert(prompt(claude).includes('[Image 1]'))
+  assert(!read('args').includes(image.data))
+  if (claude) {
+    assert.deepEqual(JSON.parse(read('input')).message.content[1], {
+      type: 'image', source: { type: 'base64', media_type: 'image/png', data: image.data },
+    })
+  } else {
+    assert(read('args').includes('--image\ninput-0.png\n'))
+    assert(!read('input').includes(image.data))
+    assert.deepEqual(readFileSync(join(location, 'image')), bytes)
+  }
+  assert(!existsSync(read('directory').trim()))
+  await assert.rejects(reply(answer(route, 'unused'), options, {
+    messages: [{ role: 'user', content: [{ ...image, mimeType: 'application/pdf' }] }],
+  }), { code: 'UNSUPPORTED_CONTENT' })
+}
+
 try {
   for (const route of routes) {
     const { provider } = route
@@ -46,9 +164,12 @@ try {
     assert.equal(profiles.deploy, config.deploy)
     const model = { provider, id, api: 'native', baseUrl: 'https://native.example' }
     const catalog = () => new Map([[id, model]])
-    const select = (profile = {}, changes = {}, key, getAuth = async () => undefined) =>
-      deviceLogin({ provider, ...profile }, { ...model, ...changes }, { getAuth }, key, undefined, catalog, routes)
+    const select = (profile = {}, changes = {}, key, getAuth = async () => undefined, credentials) =>
+      deviceLogin({ provider, ...profile }, { ...model, ...changes }, { getAuth }, key, undefined, catalog, credentials, routes)
     assert.equal(await select(), route)
+    const stored = { list: async () => [{ providerId: provider, type: 'api_key' }] }
+    assert.equal(await select({}, {}, undefined, () => assert.fail('unexpected auth lookup'), stored), undefined)
+    assert.equal(await select({}, {}, undefined, undefined, { list: async () => [] }), route)
     assert.equal(await select({}, {}, 'fixture-key'), undefined)
     assert.equal(await select({ apiKeyEnv: 'FIXTURE' }), undefined)
     assert.equal(await select({ baseURL: 'https://other.example' }), undefined)
@@ -64,26 +185,33 @@ try {
         { role: 'user', content: [{ type: 'text', text: 'new input $(exit 1)\nnext' }] },
       ],
     }
-    const success = fake(route, [
-      'set -e', 'test -z "$DSH_TEST_API_KEY"', 'test "$HOME" = /var/mobile',
-      'pwd -P > "$1/directory"', 'cat > "$1/input"', 'printf "%s\\n" "$@" > "$1/args"',
-      "printf '%s' '" + replies[provider] + "'",
-    ].join('\n'), 'test "$HOME" = /var/mobile || exit 1; echo \'{"loggedIn":true}\'')
-    assert.deepEqual(await reply(success, options), [
-      { type: 'block-start', index: 0, blockType: 'text' },
-      { type: 'text-delta', index: 0, text: 'ready' },
-      { type: 'block-end', index: 0, block: { type: 'text', text: 'ready' } },
-      { type: 'finish', reason: { kind: 'stop' } },
-    ])
-    const read = file => readFileSync(join(location, file), 'utf8')
+    const claude = provider === 'anthropic'
+    const success = answer(route, 'ready')
+    assert.deepEqual(await reply(success, options), textEvents('ready'))
     assert(!existsSync(read('directory').trim()))
     assert(!read('args').includes('new input'))
     assert(read('args').includes('--model\n' + id + '\n'))
     assert(!read('input').includes('private-fixture'))
-    assert.deepEqual(JSON.parse(read('input').split('\n')[1]), [
+    assert.deepEqual(JSON.parse(prompt(claude).split('\n')[1]), [
       { role: 'system', text: 'test-only' }, { role: 'assistant', text: 'prior' },
       { role: 'user', text: 'new input $(exit 1)\nnext' },
     ])
+    if (claude) {
+      assert(read('args').includes('--input-format\nstream-json\n--output-format\nstream-json\n'))
+      assert(read('args').includes('--include-partial-messages\n'))
+      const delta = text => ({ type: 'stream_event', event: { delta: { type: 'text_delta', text } } })
+      const finish = { type: 'result', subtype: 'success', is_error: false, result: 'ready' }
+      assert.deepEqual(await reply(records(route, [delta('re'), delta('ad'), finish]), options),
+        textEvents('re', 'ad', 'y'))
+      await assert.rejects(reply(records(route, [delta('unexpected'), finish]), options), { code: 'INVALID_RESPONSE' })
+      await assert.rejects(reply(records(route, [{ ...finish, is_error: true }]), options), { code: 'INVALID_RESPONSE' })
+    } else {
+      const partial = { type: 'item.completed', item: { type: 'agent_message', text: 'partial' } }
+      await assert.rejects(reply(records(route, [partial]), options), { code: 'INVALID_RESPONSE' })
+      await assert.rejects(reply(records(route, [partial, { type: 'turn.failed' }]), options), { code: 'INVALID_RESPONSE' })
+    }
+    await verifyTools(route, options)
+    await verifyImage(route, options)
     await assert.rejects(reply(fake(route, 'exit 1', 'exit 1'), options), { code: 'MISSING_CREDENTIAL' })
     await assert.rejects(reply(fake(route, 'echo private-fixture >&2; exit 1'), options),
       e => e.code === 'UNKNOWN' && !String(e).includes('private-fixture'))
@@ -100,12 +228,8 @@ try {
     await assert.rejects(pending, { name: 'AbortError' })
     assert(!existsSync(waiting))
     rmSync(join(location, 'waiting'))
-    console.log('PASS', provider, 'text, private input, login fallback, errors, cancellation and cleanup')
+    console.log('PASS', provider, 'text, images, tool schemas, private input, login fallback, errors, cancellation and cleanup')
   }
-  assert.throws(() => routes[0].answer('{"type":"result","is_error":true,"result":"private-fixture"}'),
-    { code: 'INVALID_RESPONSE' })
-  assert.throws(() => routes[1].answer('{"type":"item.completed","item":{"type":"agent_message","text":"partial"}}'),
-    { code: 'INVALID_RESPONSE' })
 } finally {
   rmSync(location, { recursive: true, force: true })
 }

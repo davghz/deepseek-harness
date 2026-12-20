@@ -52,7 +52,8 @@ def package():
         size = sum((p.stat().st_size + 1023) // 1024 for p in (tree / "var").rglob("*") if p.is_file())
         control = tree / "DEBIAN"
         (control / "control").write_text(f"Installed-Size: {size}\n" + fields)
-        executables = {bundle / "DeepSeekHarness", bundle / "Runtime/node", bundle / "Runtime/no-plugins",
+        executables = {bundle / "DeepSeekHarness", bundle / "Runtime/node",
+                       bundle / "Runtime/dsh-pty", bundle / "Runtime/dsh-image",
                        tree / "var/jb/usr/bin/dsh", control / "postinst", control / "prerm"}
         for path in [tree, *tree.rglob("*")]:
             if path.is_symlink():

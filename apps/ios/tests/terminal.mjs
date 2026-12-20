@@ -1,6 +1,6 @@
 /** Exercise the signed PTY relay through the same provider as the Web terminal. */
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -40,6 +40,25 @@ async function withShell(script, check) {
 async function exercise() {
   await ctx.plugin(LocalSubprocessRuntime)
   const runtime = ctx.subprocess
+  const { defaultShell } = await runtime.terminalEnvironment()
+  assert(['/var/jb/usr/bin/zsh', '/var/jb/bin/sh'].includes(defaultShell))
+  // A brand-new ZDOTDIR otherwise opens the zsh setup wizard before the prompt.
+  await writeFile(join(workspace, '.zshrc'), '', { flag: 'wx' })
+  const interactive = await runtime.resolveExecutable(defaultShell)
+  const session = await runtime.spawnTerminal({ ...spec, argv: [interactive, '-i'], shellActivity: true })
+  const result = Promise.allSettled([session.done])
+  let output = ''
+  session.output.setEncoding('utf8')
+  session.output.on('data', chunk => { output += chunk })
+  try {
+    await session.write("printf 'dsh_%s\\n' interactive_ok\rexit 0\r")
+    assert.equal((await session.done).exitCode, 0)
+    assert(output.includes('dsh_interactive_ok'))
+  } finally {
+    await session.terminate()
+    await result
+  }
+  console.log('PASS interactive default shell and command input')
   const shellSpec = { ...spec, argv: [shell, '-c', 'read -r line'] }
   await assert.rejects(runtime.spawnTerminal({ ...spec, argv: [] }), { code: 'SUBPROCESS_INVALID_ARGV' })
   await assert.rejects(runtime.spawnTerminal({ ...shellSpec, cols: 0 }), RangeError)

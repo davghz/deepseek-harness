@@ -47,3 +47,16 @@ build/host-test: tests/host.m Sources/DSHHost.m Sources/DSHHost.h Sources/DSHBro
 	@mkdir -p build
 	$(TARGET_CC) $(HOST_FLAGS) tests/host.m Sources/DSHHost.m Sources/DSHBrowser.m -framework Foundation -o $@
 	ldid -S $@
+
+# Command-line helpers share the app's minimum OS and run as mobile.
+HELPER_FLAGS := -target arm64-apple-ios15.0 -isysroot $(SYSROOT) -O2 -Wall -Wextra -Werror -Wl,-no_uuid
+
+build/Runtime/dsh-image: Helpers/image.m
+	@mkdir -p build/Runtime
+	$(TARGET_CC) $(HELPER_FLAGS) -fobjc-arc -fblocks $< -framework Foundation -framework CoreGraphics -framework ImageIO -o $@
+	ldid -S $@
+
+build/Runtime/dsh-pty: Helpers/pty.c
+	@mkdir -p build/Runtime
+	$(TARGET_CC) $(HELPER_FLAGS) $< -o $@
+	ldid -S $@

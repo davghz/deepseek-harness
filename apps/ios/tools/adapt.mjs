@@ -1,6 +1,9 @@
 /** Adapt the verified workspace artifacts. Every edit checks its input. */
 import assert from 'node:assert/strict'
 import { legacyRange } from './media.mjs'
+import { patchImages } from './image.mjs'
+import { patchTerminalKeys } from './terminal-keys.mjs'
+import { patchTerminal } from './terminal.mjs'
 import { patchClients } from './webkit.mjs'
 import { join } from 'node:path'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
@@ -34,13 +37,11 @@ renameSync(join(root, 'device-models.mjs'), join(modules, 'dsh-llm-pi-ai/lib/dev
 rewrite('dsh-llm-pi-ai/lib/index.js', src => {
   src = replace(src, 'const next = resolveProfiles(structuredClone(raw), "deferred");',
     'const next = resolveProfiles(iosProfiles(structuredClone(raw)), "deferred");')
-  const key = 'const apiKey = await this.config.resolveApiKey(options.provider, profile);'
-  src = replace(src, key, `${key}
-      const device = await deviceLogin(profile, model, snapshot.models, apiKey, options.signal, catalogModels);
-      if (device) {
-        yield* deviceReply(device, options);
-        return;
-      }`)
+  // Share the native iterator loop, including stream idle timeout and cancellation.
+  const dispatch = 'const iterator = toStreamChunks(snapshot.models.streamSimple(model, context, {'
+  src = replace(src, dispatch, `const device = await deviceLogin(profile, model, snapshot.models, apiKey, watchdog.signal, catalogModels, this.config.auth?.credentials);
+      const iterator = device ? deviceReply(device, { ...options, signal: watchdog.signal }, converted)
+        : toStreamChunks(snapshot.models.streamSimple(model, context, {`)
   return "import { iosProfiles, deviceLogin, deviceReply } from './device-models.mjs'\n" + src
 })
 
@@ -76,17 +77,12 @@ async function resolveRgPath() {
 }
 `))
 
-// Keep unavailable desktop integrations from attempting native addon loads.
-rewrite('dsh-attachment-local/lib/index.js', src => replace(src,
-  'const requireSharp = createLazyRequire("sharp", import.meta.url);',
-  'function requireSharp() { throw new AttachmentError("Raster attachments need Sharp on iOS.", "INVALID_IMAGE"); }'))
+patchImages(root, modules, rewrite, replace, section)
+patchTerminal(root, modules, rewrite, replace, section)
+
 rewrite('dsh-experimental-speech-to-text-sensevoice/lib/index.js', src => replace(src,
   'const { lock, modelRoot, paths } = resolveRuntime(config);', `if (process.platform === "ios") throw new Error("Local speech recognition needs Sherpa on iOS.");
   const { lock, modelRoot, paths } = resolveRuntime(config);`))
-rewrite('dsh-subprocess-local/lib/index.js', src => section(src,
-  'async spawnTerminal(spec) {', '\n};\n/** Whether ', `async spawnTerminal() {
-    throw new SubprocessError("Interactive terminals need node-pty on iOS.", "SUBPROCESS_PTY_UNAVAILABLE");
-  }`))
 rewrite('dsh-sandbox-local/lib/index.js', src => replace(src,
   'darwin: ["seatbelt"],', 'darwin: ["seatbelt"], ios: [],'))
 rewrite('dsh-host-directory-picker-auto/lib/index.js', src => replace(src,
@@ -178,4 +174,25 @@ rewrite('dsh-client-ui-settings-account/lib/client.js', src => {
       + `.${id}_identityCopy,.${id}_accountInfo{overflow-wrap:break-word;overflow-wrap:anywhere}}`)
 })
 
+// Node on iOS has no Worker threads. Serialize pnpm's archive operations
+// inside this package-manager process and preserve its integrity checks.
+rewrite('../pnpm/dist/worker.js', src => {
+  src = replace(src, 'parentPort.postMessage(await processMessage(message));', 'return await processMessage(message);')
+  src = replace(src, 'parentPort.postMessage({', 'return ({')
+  return replace(src, '\nstartWorker();', '\nexport { handleMessage };\nprocess.once("exit", closeStoreIndexes);')
+})
+rewrite('../pnpm/dist/pnpm.mjs', src => {
+  src = section(src, 'async function restartWorkerPool() {', 'async function finishWorkers() {',
+    'async function restartWorkerPool() { await finishWorkers(); }\n')
+  return section(src, 'async function runInWorker(message, settle2) {', 'async function addFilesFromDir(opts3) {', `
+let iosArchiveQueue = Promise.resolve();
+async function runInWorker(message, settle2) {
+  const work = iosArchiveQueue.then(async () => (await import('./worker.js')).handleMessage(message));
+  iosArchiveQueue = work.then(() => undefined, () => undefined);
+  return settle2(await work);
+}
+`)
+})
+
+patchTerminalKeys(root, modules, rewrite, replace, section)
 patchClients(root)

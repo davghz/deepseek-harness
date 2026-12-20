@@ -20,7 +20,7 @@ Open **DeepSeek Harness** on the Home Screen. The UIKit app starts Harness, sign
 <a id="install"></a>
 ## Build and install
 
-Use a rootless arm64 iPhone running iOS 15 or later with `uikittools` and [node26 26.13.0-2](https://github.com/Justintunsday/opencode-ios/releases/tag/v2.2.5-ios.6-node26). The SHA-256 of `node26_26.13.0-2_iphoneos-arm64.deb` is `8e9979639645fb57262653c84dd705a0fab12acf3e8e4e8b9cb5f7ef793f63b9`. Keep this runtime installed. File search needs rootless `ripgrep`.
+Use a rootless arm64 iPhone running iOS 15 or later with `uikittools` and [node26 26.13.0-2](https://github.com/Justintunsday/opencode-ios/releases/tag/v2.2.5-ios.6-node26). The SHA-256 of `node26_26.13.0-2_iphoneos-arm64.deb` is `8e9979639645fb57263653c84dd705a0fab12acf3e8e4e8b9cb5f7ef793f63b9`. Keep this runtime installed. File search needs rootless `ripgrep`.
 
 For every iOS release, merge the current `origin/master` into a worktree based on `origin/main`. The build checks the live master commit and rejects missing history or an outdated package cache. Prepare the workspace from the repository root with Git, Node 26.13.1 with headers and the pnpm version in `package.json`. The Mac build also needs Xcode 16.4, the 18.5 SDK, Theos, GNU Make, Python 3.10+, `ldid` and `dpkg-deb`.
 
@@ -38,10 +38,10 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-7_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-8_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-7), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-7_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-8), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-8_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
@@ -52,21 +52,27 @@ Choose a workspace and configure a provider under **Settings → Models**. The a
 
 Sign in to Claude Code or Codex as `mobile` and reopen Harness. Pick a model under **Anthropic** (`anthropic`) or **OpenAI Codex** (`openai-codex`). Harness preserves your provider settings and model list. Explicit Harness credentials take precedence. For a built-in model with no Harness credentials, the installed command uses its existing login and the selected model ID. Your account must have access to that model.
 
-With device sign-in, Harness passes conversation text, including system instructions and prior messages, to the selected command over standard input. The command contacts Anthropic or OpenAI and manages its own login. Harness copies no tokens. This path returns a complete text reply and does not support streaming, attachments or Harness tool calls. To troubleshoot, run `claude auth status` or `codex login status` as `mobile`. Harness checks `/var/jb/var/mobile` and then `/var/mobile`.
+With device sign-in, Harness passes system instructions and conversation text to the selected CLI over standard input. The CLI sends them and any supported images to Anthropic or OpenAI and manages its own login. Harness copies no tokens. To troubleshoot, run `claude auth status` or `codex login status` as `mobile`. Harness checks `/var/jb/var/mobile` and then `/var/mobile`.
+
+Claude Code streams text only when no tools are enabled. Codex returns completed replies. With tools enabled, either CLI can issue at most one structured Harness tool request per response. Harness validates the arguments, applies your approval settings and runs the tool.
+
+Open **Terminal** in the sidebar. When the terminal accepts input, scroll the shortcut row horizontally to reach 13 touch keys and the **Type or dictate** field. Type one line or use iOS keyboard dictation, review the text and tap **Insert**. This sends the text without Return. At a shell prompt, press Return to run the command.
+
+`dsh plugin` uses bundled pnpm 11.28.5 to manage iOS-compatible plugins. Check `DSH_HOME` and the profile name before installing a plugin. Running `dsh plugin --profile headless --version` initializes the headless profile if needed and prints the pnpm version. Plugins that depend on native desktop modules may fail.
 
 The app can restart a lost host or reload a disconnected view when active. If recovery fails, tap **Try again** and reopen your conversation from the sidebar. The host exits when its owner closes the pipe or disappears.
 
 <a id="checks"></a>
 ## Run device checks
 
-Run these commands as `mobile` from the source directory on the phone. The first needs a populated archive cache. The second exercises the installed runtime with disposable profiles and a loopback model fixture, then opens the installed app. It checks registration, the authenticated page, rendered content, a connected WebSocket and a single child process. No provider key is needed.
+Run these commands as `mobile` from the source directory on the phone. `make test-host` needs a populated archive cache. `make test-installed` checks terminal sessions, image processing and offline plugin installation and removal. It exercises the installed runtime with disposable profiles and a loopback model fixture, then opens the app to check registration, authentication, rendered content, a connected WebSocket and a single child process. No provider key is needed.
 
 ```sh
 make test-host OFFLINE=1
 make test-installed
 ```
 
-With both commands signed in, run `make test-logins` to send a test prompt through each provider in a disposable profile. This optional test uses account quota and may incur charges.
+With both CLIs signed in, `make test-logins` sends each provider a text prompt and a separate prompt with a test image. It checks the resulting tool request without executing the tool. This optional test uses account quota and may incur charges.
 
 With no work in progress and the workspace picker visible, run `python3 tests/app.py --lifecycle` to interrupt the host, force-quit and terminate the app, check cleanup and relaunch. The app writes only stages, codes, process IDs and readiness flags to `status.json` next to its workspace.
 
@@ -77,8 +83,10 @@ After migration, run `python3 tests/app.py --single` to check for leftover regis
 
 This directory maintains the single iOS port. It combines DSH Local’s locked runtime, English and Simplified Chinese UI, compact layout, WebKit recovery and session tests with the standalone app’s identity, dpkg registration, stricter login checks, automatic host restart, Safari syntax checks and lifecycle tests. The package and bundle ID are `com.davghz.deepseekharness`. The app lives at `/var/jb/Applications/DeepSeekHarness.app`.
 
-The build packs 380 workspace packages from the merged checkout and verifies 262 external dependencies against `runtime.lock`. The app records the master commit, source commit and client build digest in `Runtime/source.json`. The inventory in `Runtime/dependencies.json` includes archive hashes and applied runtime patches. Run `make prepare` again after merging a new master or changing Harness source.
+The build packs 380 workspace packages from the merged checkout and verifies 263 external dependencies against `runtime.lock`. The app records the master commit, source commit and client build digest in `Runtime/source.json`. The inventory in `Runtime/dependencies.json` includes archive hashes and applied runtime patches. Run `make prepare` again after merging a new master or changing Harness source.
 
 The WebKit 15 checks cover 190 client scripts, 22 static blocks and five regex literals. The build converts 38 media queries across 19 bundles and three JavaScript media checks. Strict bounds move inward by 0.02 CSS pixels. The preset label, appearance cards, model editor and task recommendations use viewport fallbacks on browsers without container queries.
 
-Use trusted workspaces. The app uses jailbreak entitlements and has no iOS process sandbox backend. The experimental node26 runtime runs single-threaded with internal loader access. Interactive PTYs, Sharp image processing, local Sherpa speech recognition and pnpm plugin management are unavailable. The WebKit tests check PDF script syntax only.
+The sidebar terminal uses an independent native pseudoterminal (PTY) implementation inspired by T3rm. Native ImageIO decodes, orients and resizes image attachments. iOS provides keyboard dictation. Local Sherpa speech recognition is unavailable.
+
+Use trusted workspaces and plugins. The app has jailbreak entitlements. Harness has no local iOS process sandbox backend for agents. The experimental node26 runtime runs single-threaded with internal loader access. The WebKit tests check PDF script syntax only.

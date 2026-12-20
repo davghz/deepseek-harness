@@ -105,9 +105,6 @@ async function storage() {
   assert.equal((await fs.checkedTarget(target)).displayPath, target.displayPath)
   await assert.rejects(fs.checkedTarget({ displayPath: resolve('alias/denied') }), { code: 'FS_SANDBOX_DENIED' })
 
-  const { LocalSubprocessRuntime } = await load('@deepseek-ai/dsh-subprocess-local')
-  await assert.rejects(LocalSubprocessRuntime.prototype.spawnTerminal({}),
-    { code: 'SUBPROCESS_PTY_UNAVAILABLE' })
   console.log('PASS  Lock contention and release, JSONL round trip and v3 migration, SQLite and sandbox checks')
 }
 
@@ -212,15 +209,15 @@ async function main() {
     assert.deepEqual(replies, ['pong'])
   }
   await dshSubprocess()
-  const stub = spawnSync(join(root, 'no-plugins'), ['list'], {
-    env: clean, encoding: 'utf8', timeout: 10000
+  const pm = spawnSync(process.execPath, [join(root, 'node_modules/pnpm/dist/pnpm.mjs'), '--version'], {
+    env: clean, encoding: 'utf8', timeout: 30000
   })
-  assert.ifError(stub.error)
-  assert.equal(stub.status, 2)
-  assert.match(stub.stderr, /pnpm plugin management/)
+  assert.ifError(pm.error)
+  assert.equal(pm.status, 0)
+  assert.equal(pm.stdout.trim(), '11.28.5')
   const sh = '/var/jb/bin/sh'
   assert.equal(execFileSync(sh, ['-c', 'printf ok'], { encoding: 'utf8' }), 'ok')
-  console.log('PASS explicit spawn, nested spawnSync, execFileSync, fork IPC (default + empty execArgv), argv, DSH control fd 7, pnpm refusal and non-Node spawn')
+  console.log('PASS explicit spawn, nested spawnSync, execFileSync, fork IPC (default + empty execArgv), argv, DSH control fd 7, bundled pnpm and non-Node spawn')
 }
 
 if (mode) {
