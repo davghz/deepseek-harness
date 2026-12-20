@@ -102,7 +102,9 @@ function iosSettingsRow(row, group, saved) {
   if (!group) return
   // The catalog has no release dates. Show a current version in each family
   // by sorting version numbers numerically without changing picker order.
-  const family = provider === 'anthropic' ? 'claude-opus-' : provider === 'openai-codex' ? 'gpt-' : undefined
+  let family
+  if (provider === 'anthropic') family = 'claude-opus-'
+  if (provider === 'openai-codex') family = 'gpt-'
   if (family) row.iosModel = group.models.filter(model => model.id.startsWith(family))
     .sort((a, b) => b.name.localeCompare(a.name, 'en', { numeric: true }))[0]?.name
 }
