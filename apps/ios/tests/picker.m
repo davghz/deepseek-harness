@@ -12,6 +12,7 @@
 @property(nonatomic, copy) NSString *connection;
 @property(nonatomic, copy) NSNumber *port;
 @property(nonatomic, copy) NSString *stage;
+@property(nonatomic, copy) NSString *layout;
 @property(nonatomic) BOOL exited;
 @property(nonatomic) BOOL checking;
 @property(nonatomic) BOOL failed;
@@ -74,22 +75,38 @@
         && round(r * 255) == (dark ? 27 : 249) && round(g * 255) == (dark ? 27 : 250)
         && round(b * 255) == (dark ? 28 : 251);
 }
+- (void)readLayout {
+    // An offscreen page can suspend between the DOM mutation and WebKit's
+    // theme-color notification. Read the computed layout while waiting for
+    // UIKit, and keep the last sample for timeout diagnostics.
+    self.checking = YES;
+    NSString *script = @"[getComputedStyle(document.body).backgroundColor,"
+                        "document.querySelector('meta[name=theme-color]').content,"
+                        "document.querySelector('[data-sidebar-mask]').nextElementSibling"
+                        ".getBoundingClientRect().right].join(' / ')";
+    [self.view evaluateJavaScript:script completionHandler:^(id value, NSError *error) {
+        self.checking = NO;
+        if (error || ![value isKindOfClass:NSString.class]) self.failed = YES;
+        else self.layout = value;
+    }];
+}
 - (void)check {
     if (!self.view || self.checking || !self.view.URL || self.view.URL.query.length) return;
     NSString *script = self.probe;
     if ([self.stage isEqualToString:@"light edges"]) {
-        if (![self matchesTheme:NO]) return;
+        if (![self matchesTheme:NO]) return [self readLayout];
         script = @"document.querySelector('[data-sidebar-opener]').click(); 'light sidebar'";
     } else if ([self.stage isEqualToString:@"light sidebar"]) {
-        if (![self matchesSidebar:NO]) return;
+        if (![self matchesSidebar:NO]) return [self readLayout];
         script = @"document.body.toggleAttribute('data-ds-dark-theme',true);"
                   "document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.body).backgroundColor;"
                   "'dark sidebar'";
     } else if ([self.stage isEqualToString:@"dark sidebar"]) {
-        if (![self matchesTheme:YES] || ![self matchesSidebar:YES]) return;
+        if (![self matchesTheme:YES] || ![self matchesSidebar:YES]) return [self readLayout];
         script = @"document.querySelector('[data-sidebar-mask]').click(); 'dark edges'";
     } else if ([self.stage isEqualToString:@"dark edges"]) {
         self.passed = [self matchesTheme:YES] && self.screen.view.subviews.firstObject.hidden;
+        if (!self.passed) [self readLayout];
         return;
     }
     self.checking = YES;
@@ -133,7 +150,8 @@ int main(int argc, char **argv) {
             [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
         }
         if (!ok || !observer.exited || (observer.status != 0 && observer.status != 128 + SIGTERM)) {
-            fprintf(stderr, "Picker check failed during %s, host exit %d\n", observer.stage.UTF8String, observer.status);
+            fprintf(stderr, "Picker check failed during %s, host exit %d, page layout %s\n",
+                observer.stage.UTF8String, observer.status, observer.layout.UTF8String ?: "unavailable");
             return 1;
         }
         puts("PASS  WebKit workspace, visible model name, Claude selection and light/dark edges with sidebar open and closed");
