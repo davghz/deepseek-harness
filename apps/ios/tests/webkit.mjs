@@ -57,7 +57,7 @@ assert(bundle('timeline').includes('const SIDEBAR_AUTO_OPEN_QUERY=`(min-width:76
 const files = clients(root)
 let responsive = 0
 let queries = 0
-assert.equal(files.length, 192)
+assert.equal(files.length, 191)
 let fields = 0
 for (const file of files) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
@@ -82,9 +82,9 @@ for (const file of files) {
   if (patterns.has(file)) assert(source.includes(patterns.get(file)[1]), file)
 }
 assert.equal(fields, 22)
-assert.equal(queries, 37)
-assert.equal(responsive, 20)
-console.log('PASS compact Settings, model editor, 37 media queries across 20 bundles and 3 JS checks')
+assert.equal(queries, 38)
+assert.equal(responsive, 19)
+console.log('PASS compact Settings, model editor, 38 media queries across 19 bundles and 3 JS checks')
 
 // Compare native modern semantics against the shipped substitutions, including
 // global lastIndex, captures and the use of .test() in the goal plugin.

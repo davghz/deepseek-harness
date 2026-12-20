@@ -1,4 +1,4 @@
-"""Assemble the pinned iOS runtime without npm postinstall scripts or Mac build products."""
+"""Assemble verified source builds and pinned external packages without native Mac binaries."""
 
 import argparse
 import base64
@@ -16,6 +16,8 @@ import tempfile
 import time
 import urllib.request
 
+from workspace import workspace
+
 HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parents[1]
 CACHE = ROOT / ".cache/ios/npm"
@@ -23,10 +25,12 @@ NAME = r"(?:@[\w.-]+/)?[\w.-]+"
 TLS = ssl.create_default_context()
 
 
-def packages():
+def packages(source):
     rows = {}
-    for line in (HERE / "runtime.lock").read_text().splitlines():
-        path, version, integrity = line.split()
+    entries = [line.split() for line in (HERE / "runtime.lock").read_text().splitlines()]
+    local = source["packages"]
+    entries.extend((name, member["version"], member["integrity"]) for name, member in local.items())
+    for path, version, integrity in entries:
         if not re.fullmatch(rf"{NAME}(?:/node_modules/{NAME})?", path) or path in rows:
             raise ValueError(f"Invalid package location {path}")
         if {"", ".", ".."}.intersection(path.split("/")) or not re.fullmatch(r"[\w.+-]+", version):
@@ -36,10 +40,16 @@ def packages():
         sha = base64.b64decode(integrity.removeprefix("sha512-"), validate=True)
         if not integrity.startswith("sha512-") or len(sha) != 64:
             raise ValueError(f"Invalid integrity for {name}")
-        rows[path] = (name, version, f"https://registry.npmjs.org/{name}/-/{file}-{version}.tgz", sha)
+        if path in local:
+            url = f"git:{source['commit']}:{local[path]['directory']}"
+        else:
+            if name.startswith("@deepseek-ai/"):
+                raise ValueError(f"Expected {name} from this checkout")
+            url = f"https://registry.npmjs.org/{name}/-/{file}-{version}.tgz"
+        rows[path] = (name, version, url, sha)
     upstream = json.loads((ROOT / "apps/cli/package.json").read_text())
     if upstream["version"] != rows["@deepseek-ai/dsh"][1]:
-        raise ValueError("runtime.lock and the CLI checkout must target the same release")
+        raise ValueError("Workspace cache and CLI checkout must target the same version")
     return rows
 
 
@@ -54,6 +64,8 @@ def download(item, offline):
     if archive.is_file():
         verify(archive.read_bytes(), digest)
         return
+    if url.startswith("git:"):
+        raise FileNotFoundError(f"Run make prepare to rebuild {url}")
     if offline:
         raise FileNotFoundError(f"Offline build needs {url}")
     for attempt in range(4):
@@ -106,12 +118,22 @@ def unpack(archive, target, name, version):
     return metadata.get("license")
 
 
-def assemble(target, rows):
+def assemble(target, rows, source):
     inventory = []
     for path, (name, version, url, sha) in rows.items():
         license_name = unpack(CACHE / (sha.hex() + ".tgz"), target / "node_modules" / path, name, version)
-        inventory.append(dict(path=path, version=version, source=url, license=license_name,
-                              integrity="sha512-" + base64.b64encode(sha).decode()))
+        entry = dict(path=path, version=version, source=url, license=license_name,
+                     integrity="sha512-" + base64.b64encode(sha).decode())
+        # Apply the same runtime patches as pnpm. Client-only packages have
+        # already been bundled with their patches by the workspace build.
+        patch = ROOT / "patches" / f"{name.replace('/', '__')}@{version}.patch"
+        if patch.is_file():
+            folder = (target / "node_modules" / path).relative_to(ROOT)
+            subprocess.run(["git", "apply", "--directory", str(folder), str(patch)], cwd=ROOT, check=True)
+            entry["patch"] = str(patch.relative_to(ROOT))
+        inventory.append(entry)
+    build_record = {key: source[key] for key in ("master", "commit", "client")}
+    (target / "source.json").write_text(json.dumps(build_record, indent=2) + "\n")
     (target / "dependencies.json").write_text(json.dumps(inventory, indent=2) + "\n")
     for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copyfile(ROOT / filename, target / filename)
@@ -125,10 +147,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Use verified cached archives only")
     args = parser.parse_args()
-    rows = packages()
+    source = workspace(args.offline)
+    rows = packages(source)
     unique = {sha: url for _, _, url, sha in rows.values()}
     CACHE.mkdir(parents=True, exist_ok=True)
-    print(f"Checking {len(unique)} npm archives for {len(rows)} installed packages", flush=True)
+    print(f"Checking {len(unique)} archives for {len(rows)} installed packages", flush=True)
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         list(pool.map(lambda item: download(item, args.offline), unique.items()))
     build = HERE / "build"
@@ -136,7 +159,7 @@ def main():
     output = build / "Runtime"
     with tempfile.TemporaryDirectory(dir=build) as tmp:
         runtime = Path(tmp) / "Runtime"
-        assemble(runtime, rows)
+        assemble(runtime, rows, source)
         if output.exists():
             output.rename(Path(tmp) / "previous")
         runtime.rename(output)

@@ -19,7 +19,7 @@ DIST = ROOT / "packages"
 WORK = ROOT / "build"
 
 ID = "com.davghz.deepseekharness"
-VERSION = "0.3.0~rc.4-6"
+VERSION = "0.3.0~rc.4-7"
 DEB = DIST / f"{ID}_{VERSION}_iphoneos-arm64.deb"
 BUNDLE = Path("var/jb/Applications/DeepSeekHarness.app")
 
@@ -91,9 +91,26 @@ class NativeApp(unittest.TestCase):
         plugin = runtime / "node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/device-models.mjs"
         self.assertEqual(plugin.read_bytes(), (ROOT / "runtime/device-models.mjs").read_bytes())
         inventory = json.loads((runtime / "dependencies.json").read_text())
-        self.assertEqual(len(inventory), 647)
-        self.assertEqual({(m["path"], m["version"], m["integrity"]) for m in inventory},
-                         {tuple(line.split()) for line in (ROOT / "runtime.lock").read_text().splitlines()})
+        workspace = json.loads((ROOT.parents[1] / ".cache/ios/workspace.json").read_text())
+        source = json.loads((runtime / "source.json").read_text())
+        self.assertEqual(source, {k: workspace[k] for k in ("master", "commit", "client")})
+        self.assertEqual(len(inventory), 642)
+        rows = {m["path"]: m for m in inventory}
+        external = {tuple(line.split()) for line in (ROOT / "runtime.lock").read_text().splitlines()}
+        self.assertEqual({(m["path"], m["version"], m["integrity"]) for m in inventory
+                          if m["source"].startswith("https://registry.npmjs.org/")}, external)
+        local = workspace["packages"]
+        self.assertEqual(len(local), 380)
+        for name, member in local.items():
+            self.assertEqual(rows[name]["source"], f"git:{source['commit']}:{member['directory']}")
+            self.assertEqual(rows[name]["integrity"], member["integrity"])
+            self.assertEqual(rows[name]["version"], member["version"])
+        self.assertIn("@deepseek-ai/dsh-exec-host-policy", local)
+        self.assertIn("@deepseek-ai/dsh-progress-updates", local)
+        self.assertNotIn("@deepseek-ai/dsh-workflow", rows)
+        self.assertTrue((runtime / "node_modules/@deepseek-ai/dsh-progress-updates/lib/index.js").is_file())
+        self.assertIn("geminiThoughtSignature",
+                      (runtime / "node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js").read_text())
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "notices/SOURCES.txt"):
             self.assertTrue((runtime / name).is_file())
         for name in ("node", "no-plugins", "launch.mjs"):

@@ -1,5 +1,6 @@
 # Both build hosts produce the same app, CLI and dpkg layout.
 export LC_ALL := C
+.DEFAULT_GOAL := package
 ifneq ($(wildcard /var/jb/usr/lib/node26/node),)
 SHELL := /var/jb/usr/bin/bash
 NODE := /var/jb/bin/sh /var/jb/usr/bin/node
@@ -8,18 +9,26 @@ NODE := node
 endif
 
 APP := /var/jb/Applications/DeepSeekHarness.app
-RUNTIME_INPUTS := runtime.lock $(wildcard runtime/* notices/* tools/*.mjs) tools/assemble.py ../cli/package.json ../../LICENSE ../../THIRD_PARTY_NOTICES.md
+OFFLINE_FLAG := $(if $(filter 1,$(OFFLINE)),--offline)
 
-.PHONY: package runtime test-package test-host test-installed test-node test-runtime test-logins
+.PHONY: prepare package runtime test-package test-host test-installed test-node test-runtime test-logins
+prepare:
+	python3 tools/check-master.py $(OFFLINE_FLAG)
+	cd ../.. && pnpm run build:official
+	python3 tools/workspace.py $(OFFLINE_FLAG)
+
 package: runtime
 	python3 tools/package.py
 
-runtime: build/Runtime/dependencies.json
-build/Runtime/dependencies.json: $(RUNTIME_INPUTS)
-	python3 tools/assemble.py $(if $(filter 1,$(OFFLINE)),--offline)
-	@touch $@
+runtime:
+ifeq ($(OFFLINE_FLAG),)
+	@test -f ../../.cache/ios/workspace.json || $(MAKE) prepare
+endif
+	python3 tools/assemble.py $(OFFLINE_FLAG)
 
 test-package:
+	python3 tests/check-master.py
+	python3 tests/workspace.py
 	python3 tests/package.py
 	python3 tests/retire.py
 	$(NODE) tests/webkit.mjs build/Runtime

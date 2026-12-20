@@ -1,4 +1,4 @@
-/** Adapt the verified 0.3.0-rc.4 release artifacts. Every edit checks its input. */
+/** Adapt the verified workspace artifacts. Every edit checks its input. */
 import assert from 'node:assert/strict'
 import { legacyRange } from './media.mjs'
 import { patchClients } from './webkit.mjs'
@@ -143,31 +143,39 @@ function compact(src, pattern, width) {
   return replace(src, rule, rule + '@supports not (container-type:inline-size){@media(max-width:' + width + 'px){' + body + '}}')
 }
 
+// CSS Modules scopes change between source builds. Match the full rule
+// and use its own scope for every related fallback selector.
+function scoped(src, pattern, fallback) {
+  const [anchor, scope] = src.match(pattern) ?? []
+  assert(scope, 'Missing scoped rule ' + pattern)
+  return replace(src, anchor, anchor + fallback(scope))
+}
+
 rewrite('dsh-client-ui-agent-preset/lib/client.js', src => {
-  src = compact(src, /@container \(width<=540px\)\{(\.\w+_label\{display:none\})\}/, 540)
+  src = compact(src, /@container \(width<=540px\)\{(\.[\w-]+_label\{display:none\})\}/, 540)
   // The invisible centered tooltip would widen the entire options scroller.
-  const anchor = '.rtSEdW_iconButton:focus-visible:after{opacity:1}'
-  return replace(src, anchor, anchor + '@media(max-width:560px){.rtSEdW_iconButton:after{left:auto;right:0;transform:none}}')
+  return scoped(src, /\.([\w-]+)_iconButton:focus-visible:after\{opacity:1\}/,
+    id => `@media(max-width:560px){.${id}_iconButton:after{left:auto;right:0;transform:none}}`)
 })
 rewrite('dsh-client-ui-schedule/lib/client.js', src => compact(src,
-  /@container \(width<=600px\)\{(\.t-XoWW_recommendationGrid\{grid-template-columns:minmax\(0,1fr\)\})\}/, 600))
+  /@container \(width<=600px\)\{(\.[\w-]+_recommendationGrid\{grid-template-columns:minmax\(0,1fr\)\})\}/, 600))
 // Settings and the appearance card each inset both edges by 16px.
 rewrite('dsh-client-ui-theme/lib/client.js', src => compact(src,
-  /@container _8HJdBW_appearance \(width<=359px\)\{(\._8HJdBW_cubeRow\{grid-template-columns:minmax\(0,1fr\)\})\}/, 423))
+  /@container [\w-]+_appearance \(width<=359px\)\{(\.[\w-]+_cubeRow\{grid-template-columns:minmax\(0,1fr\)\})\}/, 423))
 rewrite('dsh-client-ui-settings-models/lib/client.js', src => {
-  src = compact(src, /@container zGbnIq_model-row \(width<=440px\)\{((?:\.zGbnIq_[^{}]+\{[^{}]+\})+)\}/, 440)
+  src = compact(src, /@container [\w-]+_model-row \(width<=440px\)\{((?:\.[\w-]+_[^{}]+\{[^{}]+\})+)\}/, 440)
   // Keep both provider tabs and their equal-width sliding indicator inside the card.
-  const anchor = '.zGbnIq_addModes{flex-direction:column;align-items:flex-start;gap:8px;display:flex}'
-  return replace(src, anchor, anchor + '@media(max-width:560px){'
-    + '.zGbnIq_addModes [role=tablist]{box-sizing:border-box;width:100%;grid-auto-columns:minmax(0,1fr)}'
-    + '.zGbnIq_addModes [role=tab]{white-space:normal;overflow-wrap:break-word;height:auto;min-height:44px;padding:2px 6px}}')
+  return scoped(src, /\.([\w-]+)_addModes\{flex-direction:column;align-items:flex-start;gap:8px;display:flex\}/,
+    id => '@media(max-width:560px){'
+      + `.${id}_addModes [role=tablist]{box-sizing:border-box;width:100%;grid-auto-columns:minmax(0,1fr)}`
+      + `.${id}_addModes [role=tab]{white-space:normal;overflow-wrap:break-word;height:auto;min-height:44px;padding:2px 6px}}`)
 })
 rewrite('dsh-client-ui-settings-account/lib/client.js', src => {
   // Leave a full line for the account link and let long names break inside the card.
-  const anchor = '.LcmJYa_bonusValue{justify-content:flex-end;align-items:center;gap:8px;display:flex}'
-  return replace(src, anchor, anchor + '@media(max-width:560px){'
-    + '.LcmJYa_card{flex-direction:column;align-items:stretch;gap:8px}'
-    + '.LcmJYa_identityCopy,.LcmJYa_accountInfo{overflow-wrap:break-word;overflow-wrap:anywhere}}')
+  return scoped(src, /\.([\w-]+)_bonusValue\{justify-content:flex-end;align-items:center;gap:8px;display:flex\}/,
+    id => '@media(max-width:560px){'
+      + `.${id}_card{flex-direction:column;align-items:stretch;gap:8px}`
+      + `.${id}_identityCopy,.${id}_accountInfo{overflow-wrap:break-word;overflow-wrap:anywhere}}`)
 })
 
 patchClients(root)

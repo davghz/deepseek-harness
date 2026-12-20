@@ -16,6 +16,8 @@ Record each externally perceptible breaking change immediately in an [upgrade gu
 
 **Application launch.** Only `dsh` profiles launch supported Node apps; package bins, demos, and public SDK argv escapes are forbidden ([rule](docs/architecture.md#application-launch)).
 
+**iOS updates.** Start a worktree from `origin/main` and merge all of the latest `origin/master`. Preserve the iOS patches. [Build the iOS package](apps/ios/README.md#install) from that checkout and test it on the iPhone before pushing to `main` or publishing. Recheck `apps/ios/tools/check-master.py` against the packaged `Runtime/source.json` before release. If master advances, merge, rebuild and retest.
+
 ## Repository layout
 
 ```

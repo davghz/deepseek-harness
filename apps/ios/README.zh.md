@@ -22,21 +22,26 @@ description: "在无根越狱的 arm64 iPhone 上构建、安装并测试 DeepSe
 
 使用运行 iOS 15 或更高版本的无根越狱 arm64 iPhone，安装 `uikittools` 和 [node26 26.13.0-2](https://github.com/Justintunsday/opencode-ios/releases/tag/v2.2.5-ios.6-node26)。`node26_26.13.0-2_iphoneos-arm64.deb` 的 SHA-256 为 `8e9979639645fb57262653c84dd705a0fab12acf3e8e4e8b9cb5f7ef793f63b9`。请保留此运行时。文件搜索需要无根版 `ripgrep`。
 
-在 `apps/ios` 目录下用 Theos、GNU Make、Python 3.10+、`ldid` 和 `dpkg-deb` 构建。macOS 上使用 Xcode 16.4、18.5 SDK 和 Node 22.22 或更高版本。手机上以 `mobile` 身份构建，使用 `/var/mobile/theos` 下的 Theos、`iPhoneOS15.6` SDK 路径、Clang 和 LLVM 16、Bash 及 node26。
+每次发布 iOS 版前，在基于 `origin/main` 的工作树中合并最新的 `origin/master`。构建时检查远端 master 提交，缺少历史记录或缓存过期时将停止。请在仓库根目录准备工作区，使用 Git、带头文件的 Node 26.13.1 和 `package.json` 指定版本的 pnpm。Mac 上还需 Xcode 16.4、18.5 SDK、Theos、GNU Make、Python 3.10+、`ldid` 和 `dpkg-deb`。
 
 ```sh
+pnpm install --frozen-lockfile
+cd apps/ios
+make prepare
 make package
 make test-package
 ```
+
+如需在手机上构建，请在 Mac 构建完成后，把同一份 Git 工作树（含已获取的 `origin/master` 引用）、`.cache/ios/workspace.json` 和 `.cache/ios/npm/` 复制到手机。以 `mobile` 身份在 `apps/ios` 目录运行 `make package OFFLINE=1`，使用 `/var/mobile/theos` 下的 Theos、`iPhoneOS15.6` SDK 路径、Clang 和 LLVM 16、Bash、Git 及 node26。离线模式检查上次获取的 master。发布前请再次检查远端分支。
 
 如果在 Mac 上构建，请将 `packages/` 复制到手机。关闭旧版 Harness 应用，在手机上校验安装包并用 dpkg 安装。软件包会自动注册图标。已有旧版的用户请在验证新应用后按[升级指南](../../docs/upgrade-guide/v0.3.0-rc.3/ios-install/guide.zh.md)清理旧文件。
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-6_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-7_iphoneos-arm64.deb
 ```
 
-如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-6)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-6_iphoneos-arm64.deb` 安装下载的软件包。
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-7)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-7_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
@@ -72,6 +77,8 @@ make test-installed
 
 本目录维护唯一的 iOS 移植版。它沿用 DSH Local 锁定的运行时、英文和简体中文界面、紧凑布局、WebKit 恢复机制和会话测试，整合独立版的应用标识、dpkg 注册、严格的登录检查、主机自动重启、Safari 语法检查和生命周期测试。包名和应用标识均为 `com.davghz.deepseekharness`，安装路径为 `/var/jb/Applications/DeepSeekHarness.app`。
 
-构建脚本根据 `runtime.lock` 中的 647 条记录校验 640 个归档，适配已发布的 0.3.0-rc.4 CLI 和网页资源。它会检查 191 个客户端脚本，转换 22 个静态块和五个正则表达式字面量，在网页启动前加载特性检测脚本。WebKit 15 会忽略 `(width<=767px)` 等范围语法。构建脚本会检查并转换 20 个客户端包中的 37 条媒体查询和三处 JavaScript 媒体条件判断。严格不等式的边界向内偏移 0.02 个 CSS 像素。在不支持容器查询的浏览器中，预设标签、外观卡片、模型编辑器和任务推荐会改用视口宽度判断布局。归档缓存到仓库的 `.cache/ios/npm` 后，可用 `make -B package OFFLINE=1` 重新构建。请在同一工具链下比较校验值。Mac 和手机使用不同的 SDK 和签名工具。
+构建脚本从合并后的工作树打包 380 个工作区包，按 `runtime.lock` 校验 262 个外部依赖。应用在 `Runtime/source.json` 中记录 master 提交、源码提交和客户端构建摘要。`Runtime/dependencies.json` 列出归档哈希和已应用的运行时补丁。合并新版 master 或修改 Harness 源码后请重新运行 `make prepare`。
+
+WebKit 15 检查覆盖 190 个客户端脚本、22 个静态块和五个正则表达式字面量。构建脚本转换 19 个客户端包中的 38 条媒体查询和三处 JavaScript 媒体条件判断。严格不等式的边界向内偏移 0.02 个 CSS 像素。在不支持容器查询的浏览器中，预设标签、外观卡片、模型编辑器和任务推荐会改用视口宽度判断布局。
 
 只使用可信的工作区。应用具备越狱权限，缺少 iOS 进程沙箱支持。实验性 node26 运行时以单线程模式运行并访问内部加载器。交互式 PTY、Sharp 图像处理、本地 Sherpa 语音识别和 pnpm 插件管理不可用。WebKit 测试对 PDF 脚本只检查语法。

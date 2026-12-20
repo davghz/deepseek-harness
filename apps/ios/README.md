@@ -22,21 +22,26 @@ Open **DeepSeek Harness** on the Home Screen. The UIKit app starts Harness, sign
 
 Use a rootless arm64 iPhone running iOS 15 or later with `uikittools` and [node26 26.13.0-2](https://github.com/Justintunsday/opencode-ios/releases/tag/v2.2.5-ios.6-node26). The SHA-256 of `node26_26.13.0-2_iphoneos-arm64.deb` is `8e9979639645fb57262653c84dd705a0fab12acf3e8e4e8b9cb5f7ef793f63b9`. Keep this runtime installed. File search needs rootless `ripgrep`.
 
-Build from `apps/ios` with Theos, GNU Make, Python 3.10+, `ldid` and `dpkg-deb`. On macOS use Xcode 16.4, the 18.5 SDK and Node 22.22 or later. On the phone build as `mobile` with Theos at `/var/mobile/theos`, the `iPhoneOS15.6` SDK path, Clang and LLVM 16, Bash and node26.
+For every iOS release, merge the current `origin/master` into a worktree based on `origin/main`. The build checks the live master commit and rejects missing history or an outdated package cache. Prepare the workspace from the repository root with Git, Node 26.13.1 with headers and the pnpm version in `package.json`. The Mac build also needs Xcode 16.4, the 18.5 SDK, Theos, GNU Make, Python 3.10+, `ldid` and `dpkg-deb`.
 
 ```sh
+pnpm install --frozen-lockfile
+cd apps/ios
+make prepare
 make package
 make test-package
 ```
+
+For a phone build, transfer the same Git checkout with the fetched `origin/master` ref, `.cache/ios/workspace.json` and `.cache/ios/npm/` after a Mac build. Use `make package OFFLINE=1` from `apps/ios` as `mobile` with Theos at `/var/mobile/theos`, the `iPhoneOS15.6` SDK path, Clang and LLVM 16, Bash, Git and node26. Offline mode checks the last fetched master. Recheck the live branch before releasing.
 
 Transfer `packages/` to the phone if you built on a Mac. Close any previous Harness app. On the phone check the archive and install it with dpkg. The package registers the icon automatically. For an earlier installation, follow the [upgrade guide](../../docs/upgrade-guide/v0.3.0-rc.3/ios-install/guide.md) to retire the old files after checking the new app.
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-6_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-7_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-6), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-6_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-7), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-7_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
@@ -72,6 +77,8 @@ After migration, run `python3 tests/app.py --single` to check for leftover regis
 
 This directory maintains the single iOS port. It combines DSH Local’s locked runtime, English and Simplified Chinese UI, compact layout, WebKit recovery and session tests with the standalone app’s identity, dpkg registration, stricter login checks, automatic host restart, Safari syntax checks and lifecycle tests. The package and bundle ID are `com.davghz.deepseekharness`. The app lives at `/var/jb/Applications/DeepSeekHarness.app`.
 
-The build verifies 640 archives against the 647 entries in `runtime.lock`, then adapts the published 0.3.0-rc.4 CLI and Web assets. It checks 191 client scripts, converts 22 static blocks and five regex literals, and loads feature checks before Web boot. WebKit 15 ignores range syntax such as `(width<=767px)`. The build checks and converts 37 media queries across 20 bundles and three JavaScript media checks. Strict bounds move inward by 0.02 CSS pixels. On browsers without container queries, the preset label, appearance cards, model editor and task recommendations use viewport fallbacks. With the archives in the checkout’s `.cache/ios/npm`, run `make -B package OFFLINE=1` for a fresh build. Compare checksums within the same toolchain. The Mac and phone use different SDKs and signers.
+The build packs 380 workspace packages from the merged checkout and verifies 262 external dependencies against `runtime.lock`. The app records the master commit, source commit and client build digest in `Runtime/source.json`. The inventory in `Runtime/dependencies.json` includes archive hashes and applied runtime patches. Run `make prepare` again after merging a new master or changing Harness source.
+
+The WebKit 15 checks cover 190 client scripts, 22 static blocks and five regex literals. The build converts 38 media queries across 19 bundles and three JavaScript media checks. Strict bounds move inward by 0.02 CSS pixels. The preset label, appearance cards, model editor and task recommendations use viewport fallbacks on browsers without container queries.
 
 Use trusted workspaces. The app uses jailbreak entitlements and has no iOS process sandbox backend. The experimental node26 runtime runs single-threaded with internal loader access. Interactive PTYs, Sharp image processing, local Sherpa speech recognition and pnpm plugin management are unavailable. The WebKit tests check PDF script syntax only.

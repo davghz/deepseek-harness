@@ -88,7 +88,7 @@ export function patchClients(runtime) {
   const walk = require(path.join(modules, 'acorn-walk'))
   const root = path.join(modules, '@deepseek-ai')
   const files = clients(root)
-  assert.equal(files.length, 191, 'review changed client inventory')
+  assert.equal(files.length, 190, 'review changed client inventory')
   for (const file of [...blocks.keys(), ...patterns.keys(), ...inventory.keys()]) assert(files.includes(file), file)
 
   const assets = path.join(root, frontend, 'assets')
@@ -162,7 +162,7 @@ export function patchClients(runtime) {
   acorn.parse(polyfills, { ecmaVersion: 2021, sourceType: 'script' })
   fs.renameSync(path.join(runtime, 'webkit.js'), path.join(root, frontend, 'assets/ios.js'))
   fs.writeFileSync(index, html.replace(moduleTag, tag + '\n    ' + moduleTag))
-  console.log('Checked 191 clients, lowered 37 media queries, 22 static blocks and 5 regexes for Safari')
+  console.log('Checked 190 clients, lowered 38 media queries, 22 static blocks and 5 regexes for Safari')
 }
 
 export { patterns, clients, blocks }
