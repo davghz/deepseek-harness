@@ -118,7 +118,7 @@ def check(runtime, home):
             raise RuntimeError(f"{args} returned {p.returncode} instead of {status}")
         return (p.stdout + p.stderr).decode()
 
-    assert command("--version").strip() == "0.3.0-rc.3"
+    assert command("--version").strip() == "0.3.0-rc.4"
     assert "--port" in command("web", "--help")
     assert "headless" in command("headless", "--help")
     for name in ("web", "headless"):
@@ -126,6 +126,7 @@ def check(runtime, home):
         patch = profile / "cordis.patch.yml"
         patch.write_text("[] # test override\n")
         config = command("--profile", name, "--dump-config")
+        assert "@deepseek-ai/dsh-llm-pi-ai" in config
         assert "workspace-write" in config and "approval: ask" in config
         assert patch.read_text() == "[] # test override\n" and not (profile / "node_modules").exists()
     assert "pnpm" in command("plugin", status=2)

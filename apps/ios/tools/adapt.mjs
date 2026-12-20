@@ -1,4 +1,4 @@
-/** Adapt the verified 0.3.0-rc.3 release artifacts. Every edit checks its input. */
+/** Adapt the verified 0.3.0-rc.4 release artifacts. Every edit checks its input. */
 import assert from 'node:assert/strict'
 import { legacyRange } from './media.mjs'
 import { patchClients } from './webkit.mjs'
@@ -28,6 +28,21 @@ function section(source, start, end, text) {
   assert(left >= 0 && right > left && left === source.lastIndexOf(start), `Missing section ${start}`)
   return source.slice(0, left) + text + source.slice(right)
 }
+
+// Keep the existing pi-ai adapter, provider ids and model catalog in both profiles.
+renameSync(join(root, 'device-models.mjs'), join(modules, 'dsh-llm-pi-ai/lib/device-models.mjs'))
+rewrite('dsh-llm-pi-ai/lib/index.js', src => {
+  src = replace(src, 'const next = resolveProfiles(structuredClone(raw), "deferred");',
+    'const next = resolveProfiles(iosProfiles(structuredClone(raw)), "deferred");')
+  const key = 'const apiKey = await this.config.resolveApiKey(options.provider, profile);'
+  src = replace(src, key, `${key}
+      const device = await deviceLogin(profile, model, snapshot.models, apiKey, options.signal, catalogModels);
+      if (device) {
+        yield* deviceReply(device, options);
+        return;
+      }`)
+  return "import { iosProfiles, deviceLogin, deviceReply } from './device-models.mjs'\n" + src
+})
 
 for (const file of ['index.js', 'worker/profile-resolution-bootstrap.js']) {
   rewrite(`dsh-app-boot/lib/${file}`, src => replace(src,

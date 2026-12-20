@@ -1,6 +1,6 @@
 Package: com.davghz.deepseekharness
 Name: DeepSeek Harness
-Version: 0.3.0~rc.3-5
+Version: 0.3.0~rc.4-6
 Architecture: iphoneos-arm64
 Section: Applications
 Priority: optional

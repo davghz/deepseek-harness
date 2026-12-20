@@ -19,7 +19,7 @@ DIST = ROOT / "packages"
 WORK = ROOT / "build"
 
 ID = "com.davghz.deepseekharness"
-VERSION = "0.3.0~rc.3-5"
+VERSION = "0.3.0~rc.4-6"
 DEB = DIST / f"{ID}_{VERSION}_iphoneos-arm64.deb"
 BUNDLE = Path("var/jb/Applications/DeepSeekHarness.app")
 
@@ -88,6 +88,8 @@ class NativeApp(unittest.TestCase):
                                  "30a68c6871fc3974968cd285c63c42ddc80aa0e4d37a349cb4dbe824fa52ab92")
         runtime = self.bundle / "Runtime"
         self.assertEqual((runtime / "owner.mjs").read_bytes(), (ROOT / "runtime/owner.mjs").read_bytes())
+        plugin = runtime / "node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/device-models.mjs"
+        self.assertEqual(plugin.read_bytes(), (ROOT / "runtime/device-models.mjs").read_bytes())
         inventory = json.loads((runtime / "dependencies.json").read_text())
         self.assertEqual(len(inventory), 647)
         self.assertEqual({(m["path"], m["version"], m["integrity"]) for m in inventory},

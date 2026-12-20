@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, fork, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { accessSync, constants } from 'node:fs'
 import { open, mkdtemp, rm, symlink, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,11 +14,27 @@ import { DatabaseSync } from 'node:sqlite'
 const require = createRequire(import.meta.url)
 const root = dirname(process.execPath)
 const load = (name, entry = 'index.js') =>
-  import(pathToFileURL(join(root, 'node_modules/@deepseek-ai', name, 'lib', entry)))
+  import(pathToFileURL(join(root, 'node_modules', name, 'lib', entry)))
+
+async function deviceModels() {
+  const { iosProfiles, routes } = await load('@deepseek-ai/dsh-llm-pi-ai', 'device-models.mjs')
+  const providers = iosProfiles({})
+  for (const route of routes) {
+    let installed = true
+    try {
+      accessSync(route.command, constants.X_OK)
+    } catch (error) {
+      assert(['ENOENT', 'EACCES'].includes(error.code))
+      installed = false
+    }
+    assert.equal(Object.hasOwn(providers, route.provider), installed && process.getuid() === 501)
+  }
+  console.log('PASS built-in device providers:', Object.keys(providers).join(', '))
+}
 
 async function storage() {
-  const { Context } = await load('cordis')
-  const { tryLockExclusive } = await load('node-addon-system', 'flock.js')
+  const { Context } = await load('@deepseek-ai/cordis')
+  const { tryLockExclusive } = await load('@deepseek-ai/node-addon-system', 'flock.js')
   const first = await open('test.lock', 'w')
   const second = await open('test.lock', 'r+')
   try {
@@ -31,8 +48,8 @@ async function storage() {
     await Promise.all([first.close(), second.close()])
   }
 
-  const { JsonlSessionPersistence } = await load('dsh-session-persistence-jsonl')
-  const { buildSessionHeader } = await load('dsh-session')
+  const { JsonlSessionPersistence } = await load('@deepseek-ai/dsh-session-persistence-jsonl')
+  const { buildSessionHeader } = await load('@deepseek-ai/dsh-session')
   const config = { root: resolve('sessions') }
   const sessions = new JsonlSessionPersistence(new Context(), config)
   const header = buildSessionHeader(randomUUID(), { cwd: process.cwd() })
@@ -45,7 +62,7 @@ async function storage() {
   await reopened.close()
 
   // v3 to v4 publication verifies the new generation without a Worker.
-  const { releasedV3SessionFormatCodec } = await load('dsh-session-format-v2-to-v3')
+  const { releasedV3SessionFormatCodec } = await load('@deepseek-ai/dsh-session-format-v2-to-v3')
   const legacy = new JsonlSessionPersistence(new Context(), {
     root: resolve('legacy'), compression: 'none'
   })
@@ -69,7 +86,7 @@ async function storage() {
     db.close()
   }
 
-  const { LocalSandboxProvider } = await load('dsh-sandbox-local')
+  const { LocalSandboxProvider } = await load('@deepseek-ai/dsh-sandbox-local')
   const sandbox = new LocalSandboxProvider(new Context(), {
     runnerCommand: [], runnerFailureSignatures: [], probeTimeoutMs: 5000
   })
@@ -77,7 +94,7 @@ async function storage() {
   assert.equal(await sandbox.describe(), undefined)
   await assert.rejects(sandbox.confine(['true'], policy), { code: 'SANDBOX_UNAVAILABLE' })
 
-  const { SandboxedFileSystem } = await load('dsh-fs-sandbox')
+  const { SandboxedFileSystem } = await load('@deepseek-ai/dsh-fs-sandbox')
   const ctx = new Context()
   ctx.provide('sandboxPolicy', { defaultMode: policy.mode, resolve: () => policy })
   const fs = new SandboxedFileSystem(ctx, { cwd: process.cwd(), diffBasisMaxBytes: 1048576 })
@@ -88,7 +105,7 @@ async function storage() {
   assert.equal((await fs.checkedTarget(target)).displayPath, target.displayPath)
   await assert.rejects(fs.checkedTarget({ displayPath: resolve('alias/denied') }), { code: 'FS_SANDBOX_DENIED' })
 
-  const { LocalSubprocessRuntime } = await load('dsh-subprocess-local')
+  const { LocalSubprocessRuntime } = await load('@deepseek-ai/dsh-subprocess-local')
   await assert.rejects(LocalSubprocessRuntime.prototype.spawnTerminal({}),
     { code: 'SUBPROCESS_PTY_UNAVAILABLE' })
   console.log('PASS  Lock contention and release, JSONL round trip and v3 migration, SQLite and sandbox checks')
@@ -113,8 +130,8 @@ function verify() {
 
 // Exercise the actual DSH execution provider with the control pipe used by PTC.
 async function dshSubprocess() {
-  const { Context } = await load('cordis')
-  const { LocalSubprocessRuntime } = await load('dsh-subprocess-local')
+  const { Context } = await load('@deepseek-ai/cordis')
+  const { LocalSubprocessRuntime } = await load('@deepseek-ai/dsh-subprocess-local')
   const runtime = new LocalSubprocessRuntime(new Context())
   const executable = await runtime.resolveExecutable(process.execPath)
   const handle = runtime.spawn({
@@ -160,7 +177,7 @@ async function main() {
     return
   }
   if (mode === 'control') {
-    const { openInheritedControlChannel } = await load('dsh-subprocess', 'control.js')
+    const { openInheritedControlChannel } = await load('@deepseek-ai/dsh-subprocess', 'control.js')
     const channel = openInheritedControlChannel()
     let request = ''
     channel.setEncoding('utf8').on('data', data => { request += data })
@@ -216,6 +233,7 @@ if (mode) {
     await mkdir(workspace)
     process.chdir(workspace)
     clean.HOME = clean.TMPDIR = dir
+    await deviceModels()
     await storage()
     await main()
   } finally {

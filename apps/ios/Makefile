@@ -10,7 +10,7 @@ endif
 APP := /var/jb/Applications/DeepSeekHarness.app
 RUNTIME_INPUTS := runtime.lock $(wildcard runtime/* notices/* tools/*.mjs) tools/assemble.py ../cli/package.json ../../LICENSE ../../THIRD_PARTY_NOTICES.md
 
-.PHONY: package runtime test-package test-host test-installed test-node test-runtime
+.PHONY: package runtime test-package test-host test-installed test-node test-runtime test-logins
 package: runtime
 	python3 tools/package.py
 
@@ -24,6 +24,7 @@ test-package:
 	python3 tests/retire.py
 	$(NODE) tests/webkit.mjs build/Runtime
 	$(NODE) tests/draft.mjs build/Runtime
+	$(NODE) tests/device-models.mjs build/Runtime
 
 test-host: runtime
 	$(MAKE) -f Theos.mk build/host-test
@@ -41,3 +42,6 @@ test-installed:
 	python3 tests/runtime.py "$(APP)/Runtime"
 	python3 tests/session.py /var/jb/usr/bin/dsh
 	python3 tests/app.py
+
+test-logins:
+	python3 tests/device-login.py /var/jb/usr/bin/dsh
