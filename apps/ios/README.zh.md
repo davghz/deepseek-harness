@@ -38,10 +38,10 @@ make test-package
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-11_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-12_iphoneos-arm64.deb
 ```
 
-如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-11)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-11_iphoneos-arm64.deb` 安装下载的软件包。
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-12)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-12_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
@@ -53,6 +53,8 @@ sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-11_iphoneos-arm64.de
 聊天背景延伸到状态栏和主屏幕指示条后方。打开侧边栏后，侧边栏的底色和变暗的聊天背景都会延伸到屏幕上下边缘。操作控件仍位于安全区域内。
 
 打开工作区，新建或继续一个会话。在聊天输入框中轻点当前模型名称或**请选择模型**。如果先弹出菜单，请轻点**模型**。从列表中选择所需的模型。也可以在输入框中键入 `/model`，再轻点建议列表中的**模型**。如需配置提供商，请打开**设置 → 模型**。
+
+**设置 → 模型** 会显示每个已配置提供商的可用模型数量。内置模型使用设备登录时，提供商卡片会显示登录状态。保存内置 Codex 模型列表后，仍会使用设备上的现有登录。各系列 Claude 模型按版本从新到旧排列，带日期的快照保留原有模型 ID。
 
 如果保存的默认模型或会话所选模型为 `ios-claude/claude-code`，Harness 会在读取时将其识别为 `anthropic/claude-sonnet-4-6`（Claude Sonnet 4.6）。会话历史记录和其他提供商设置保持不变。
 

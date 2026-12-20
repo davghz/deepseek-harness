@@ -6,8 +6,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const plugin = resolve(process.argv[2], 'node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/device-models.mjs')
-const { deviceLogin, deviceReply, iosProfiles, routes } = await import(pathToFileURL(plugin))
+const load = file => import(pathToFileURL(resolve(process.argv[2], 'node_modules', file)))
+const { deviceLogin, deviceReply, iosProfiles, iosDeviceStatus, iosCatalog, routes } =
+  await load('@deepseek-ai/dsh-llm-pi-ai/lib/device-models.mjs')
 assert.deepEqual(routes.map(row => row.provider), ['anthropic', 'openai-codex'])
 const shell = process.platform === 'ios' ? '/var/jb/bin/sh' : '/bin/sh'
 const location = mkdtempSync(join(tmpdir(), 'dsh-cli-check-'))
@@ -152,7 +153,62 @@ async function verifyImage(route, options) {
   }), { code: 'UNSUPPORTED_CONTENT' })
 }
 
+// A saved models list passes through Config, which materializes an omitted headers map as {}.
+// A raw providers.get() fixture would bypass this part of the Web profile.
+async function verifySavedCodex() {
+  const { Context } = await load('@deepseek-ai/cordis/lib/index.js')
+  const { createLaunchEnvironmentSnapshot } = await load('@deepseek-ai/dsh-launch-environment/lib/index.js')
+  const { Config, apply } = await load('@deepseek-ai/dsh-llm-pi-ai/lib/index.js')
+  const { getBuiltinModels } = await load('@earendil-works/pi-ai/dist/providers/all.js')
+  const claude = getBuiltinModels('anthropic')
+  const names = iosCatalog('anthropic', claude)
+  assert.deepEqual(names.map(m => m.id).sort(), claude.map(m => m.id).sort())
+  assert(!names.some(m => /\(latest\)/i.test(m.name)))
+  for (const family of ['opus', 'sonnet', 'haiku']) {
+    const familyModels = names.filter(m => m.id.startsWith('claude-' + family + '-'))
+    assert.equal(familyModels[0].id, 'claude-' + family + '-5-5')
+    assert.equal(new Set(familyModels.map(m => m.name)).size, familyModels.length)
+  }
+  assert.equal(await iosDeviceStatus('anthropic', []), undefined)
+  assert.equal(await iosDeviceStatus('anthropic', [fake(routes[0], '')]), true)
+  assert.equal(await iosDeviceStatus('openai-codex', [fake(routes[1], '', 'exit 1')]), false)
+  console.log('PASS Claude version labels, saved ids and device sign-in status')
+  const provider = 'openai-codex'
+  const catalog = new Map(getBuiltinModels(provider).map(model => [model.id, model]))
+  const models = [...catalog.values()].map(({ id, name, contextWindow, maxTokens, input }) =>
+    ({ id, name, contextWindow, maxTokens, input }))
+  assert(models.some(model => model.id === 'gpt-6.3-astra'))
+  const ctx = new Context()
+  try {
+    let adapter
+    ctx.provide('launchEnvironment', createLaunchEnvironmentSnapshot([]))
+    ctx.provide('llm', {
+      registerConfigurableProviders() {},
+      registerModelDiscovery() {},
+      registerAdapter(ids, impl) { if (ids.includes(provider)) adapter = impl },
+    })
+    apply(ctx, Config({ providers: { [provider]: { models } } }))
+    const snapshot = adapter.current()
+    const profile = snapshot.profiles.get(provider)
+    const select = (model, overrides = {}, key) => deviceLogin(
+      { ...profile, ...overrides }, model, snapshot.models, key, undefined, () => catalog, adapter.config.auth.credentials, routes)
+    for (const { id } of models) {
+      const model = snapshot.models.getModel(provider, id)
+      assert.equal((await select(model))?.provider, provider, id)
+    }
+    const model = snapshot.models.getModel(provider, 'gpt-6.3-astra')
+    assert.equal((await select({ ...model, headers: {} }, { headers: {} }))?.provider, provider)
+    assert.equal(await select(model, { headers: { custom: 'fixture' } }), undefined)
+    assert.equal(await select(model, { apiKeyEnv: 'FIXTURE' }), undefined)
+    assert.equal(await select(model, {}, 'fixture-key'), undefined)
+    console.log('PASS saved Codex models use device login while explicit headers and credentials take priority')
+  } finally {
+    await ctx.fiber.dispose()
+  }
+}
+
 try {
+  await verifySavedCodex()
   for (const route of routes) {
     const { provider } = route
     const id = provider === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-6.3-astra'

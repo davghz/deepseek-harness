@@ -54,6 +54,12 @@
   }
   const row = menu.querySelector(sonnet)?.closest('button')
   if (!row) return 'model list'
+  const claude = Array.from(menu.querySelectorAll('[data-provider-id="anthropic"][data-model-id]'))
+  if (claude.some(item => /\(latest\)/i.test(item.closest('button').innerText))) return 'stale Claude alias'
+  for (const family of ['opus', 'sonnet']) {
+    const first = claude.find(item => item.dataset.modelId.startsWith('claude-' + family + '-'))
+    if (!first || !first.closest('button').innerText.includes('5.5')) return family + ' version order'
+  }
   row.scrollIntoView({ block: 'center' })
   if (!reachable(row)) return 'model row bounds'
   window.dshTestSelected = true

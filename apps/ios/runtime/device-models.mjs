@@ -127,11 +127,11 @@ function environment(cwd, home) {
   }
 }
 
-async function signedIn(route, cwd, home, signal) {
+async function signedIn(route, cwd, home, signal, timeout = 15000) {
   signal?.throwIfAborted()
   const status = await new Promise(resolve => {
     execFile(route.command, route.status, {
-      cwd, env: environment(cwd, home), timeout: 15000, killSignal: 'SIGKILL', signal,
+      cwd, env: environment(cwd, home), timeout, killSignal: 'SIGKILL', signal,
     }, (error, stdout) => resolve(error ? null : stdout)).stdin?.end()
   })
   signal?.throwIfAborted()
@@ -249,19 +249,76 @@ function installedRoutes() {
   })
 }
 
+const homes = ['/var/jb/var/mobile', '/var/mobile']
+const statusChecks = new Map()
+
+/** Settings can share a short-lived boolean. Sending always checks the CLI again. */
+export async function iosDeviceStatus(provider, installed = installedRoutes()) {
+  const route = installed.find(item => item.provider === provider)
+  if (!route) return undefined
+  const cached = statusChecks.get(route)
+  if (cached && cached.expires > Date.now()) return cached.pending
+  const pending = checkStatus(route)
+  statusChecks.set(route, { expires: Date.now() + 30000, pending })
+  try {
+    return await pending
+  } catch (error) {
+    statusChecks.delete(route)
+    throw error
+  }
+}
+
+async function checkStatus(route) {
+  const cwd = await mkdtemp(join(tmpdir(), 'dsh-status-'))
+  try {
+    for (const home of homes) {
+      if (await signedIn(route, cwd, home, undefined, 5000)) return true
+    }
+    return false
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
+}
+
+// A floating alias within a release line is not the newest model in its family.
+// Label dated snapshots distinctly while preserving their ids for saved sessions.
+export function iosCatalog(provider, models) {
+  if (provider !== 'anthropic') return models
+  return models.map(model => {
+    const date = /-(\d{4})(\d{2})(\d{2})$/.exec(model.id)
+    const name = model.name.replace(/ \(latest\)$/i, '')
+    return { ...model, name: date ? name + ' (' + date.slice(1).join('-') + ')' : name }
+  }).sort((a, b) => {
+    const family = id => id.split('-')[1]
+    return family(a.id).localeCompare(family(b.id)) ||
+      b.name.split(' (')[0].localeCompare(a.name.split(' (')[0], 'en', { numeric: true }) ||
+      a.id.localeCompare(b.id)
+  })
+}
+
 /** Supply missing built-in catalogs in memory. User profiles and model selections win. */
 export function iosProfiles(providers, installed = installedRoutes()) {
   const defaults = installed.map(({ provider, displayName }) => [provider, { displayName }])
   return { ...Object.fromEntries(defaults), ...providers }
 }
 
-/** Never redirect custom endpoints, models, or requests that have their own credentials. */
-export async function deviceLogin(profile, model, models, apiKey, signal, catalogModels, credentials, installed = installedRoutes()) {
-  if (apiKey !== undefined || profile.apiKeyEnv !== undefined || profile.headers || profile.api || profile.baseURL) return
+/** Settings and dispatch agree on which models can use the installed CLI. */
+export function iosDeviceRoute(profile, model, catalogModels, installed = installedRoutes()) {
+  // The schema supplies {} even when a saved model list specifies no headers.
+  if (profile.apiKeyEnv !== undefined || Object.keys(profile.headers ?? {}).length ||
+      profile.api || profile.baseURL) return
   const route = installed.find(item => item.provider === profile.provider)
-  if (!route || model.provider !== profile.provider || model.headers) return
+  if (!route || model.provider !== profile.provider || Object.keys(model.headers ?? {}).length) return
   const builtin = catalogModels(profile.provider).get(model.id)
   if (!builtin || model.api !== builtin.api || model.baseUrl !== builtin.baseUrl) return
+  return route
+}
+
+/** Never redirect custom endpoints, models, or requests that have their own credentials. */
+export async function deviceLogin(profile, model, models, apiKey, signal, catalogModels, credentials, installed = installedRoutes()) {
+  if (apiKey !== undefined) return
+  const route = iosDeviceRoute(profile, model, catalogModels, installed)
+  if (!route) return
   // A saved profile stays on its original account even if its credential type
   // has no handler. Never try another login after a failed native request.
   if (credentials && (await credentials.list()).some(info => info.providerId === profile.provider)) return
@@ -280,7 +337,7 @@ export async function* deviceReply(route, options, converted) {
   const input = transcript(options, converted, tools)
   const cwd = await mkdtemp(join(tmpdir(), 'dsh-device-'))
   try {
-    for (const home of ['/var/jb/var/mobile', '/var/mobile']) {
+    for (const home of homes) {
       if (!await signedIn(route, cwd, home, signal)) continue
       const call = await request(route, model, cwd, input, tools.size > 0)
       for await (const chunk of streamReply(route, cwd, home, call, tools, signal)) {

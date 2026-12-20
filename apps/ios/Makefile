@@ -36,6 +36,7 @@ test-package:
 	$(NODE) tests/terminal-keys.mjs build/Runtime
 	$(NODE) tests/draft.mjs build/Runtime
 	$(NODE) tests/device-models.mjs build/Runtime
+	$(NODE) tests/provider-settings.mjs build/Runtime
 	$(NODE) tests/model-selection.mjs build/Runtime
 
 test-host: runtime

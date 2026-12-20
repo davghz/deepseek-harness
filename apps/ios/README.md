@@ -38,10 +38,10 @@ Transfer `packages/` to the phone if you built on a Mac. Close any previous Harn
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-11_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-12_iphoneos-arm64.deb
 ```
 
-For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-11), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-11_iphoneos-arm64.deb`.
+For a [release download](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-12), save both assets in the same directory. Run `sha256sum -c SHA256SUMS` there. GitHub changes the tilde in the local filename to a dot. Install the verified download with `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-12_iphoneos-arm64.deb`.
 
 <a id="usage"></a>
 ## Use the app
@@ -53,6 +53,8 @@ On first launch, Harness uses the app’s existing `~/Workspace` directory as th
 The chat background extends behind the status bar and home indicator. When the sidebar opens, its color and the dimmed chat background extend to both edges. Controls stay within the safe area.
 
 Open a workspace and start or resume a session. In the chat composer, tap the current model name or **Select model**. If a menu opens first, tap **Model**. Choose a model from the list. You can also type `/model` and tap the **Model** suggestion. Configure providers under **Settings → Models**.
+
+**Settings → Models** shows the number of models available from each configured provider. For built-in models that use a device login, the provider card shows the sign-in status. Saving a list of built-in Codex models keeps the existing device login. Claude versions appear newest first within each family. Dated snapshots keep their original model IDs.
 
 If the saved default or a session’s model selection is `ios-claude/claude-code`, Harness reads it as `anthropic/claude-sonnet-4-6` (Claude Sonnet 4.6). This leaves session history and other provider settings unchanged.
 

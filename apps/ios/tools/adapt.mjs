@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { legacyRange } from './media.mjs'
 import { patchModelMenu } from './model-menu.mjs'
+import { patchProviderSettings } from './provider-settings.mjs'
 import { patchImages } from './image.mjs'
 import { patchTerminalKeys } from './terminal-keys.mjs'
 import { patchTerminal } from './terminal.mjs'
@@ -50,6 +51,8 @@ rewrite('dsh-agent/lib/index.js', src => {
 // Keep the existing pi-ai adapter, provider ids and model catalog in both profiles.
 renameSync(join(root, 'device-models.mjs'), join(modules, 'dsh-llm-pi-ai/lib/device-models.mjs'))
 rewrite('dsh-llm-pi-ai/lib/index.js', src => {
+  src = replace(src, 'const models = getBuiltinModels(provider);',
+    'const models = iosCatalog(provider, getBuiltinModels(provider));')
   src = replace(src, 'const next = resolveProfiles(structuredClone(raw), "deferred");',
     'const next = resolveProfiles(iosProfiles(structuredClone(raw)), "deferred");')
   // Share the native iterator loop, including stream idle timeout and cancellation.
@@ -57,7 +60,7 @@ rewrite('dsh-llm-pi-ai/lib/index.js', src => {
   src = replace(src, dispatch, `const device = await deviceLogin(profile, model, snapshot.models, apiKey, watchdog.signal, catalogModels, this.config.auth?.credentials);
       const iterator = device ? deviceReply(device, { ...options, signal: watchdog.signal }, converted)
         : toStreamChunks(snapshot.models.streamSimple(model, context, {`)
-  return "import { iosProfiles, deviceLogin, deviceReply } from './device-models.mjs'\n" + src
+  return "import { iosCatalog, iosProfiles, deviceLogin, deviceReply } from './device-models.mjs'\n" + src
 })
 
 for (const file of ['index.js', 'worker/profile-resolution-bootstrap.js']) {
@@ -215,5 +218,6 @@ async function runInWorker(message, settle2) {
 })
 
 patchModelMenu(rewrite, replace, compact)
+patchProviderSettings(rewrite, replace)
 patchTerminalKeys(root, modules, rewrite, replace, section)
 patchClients(root)
