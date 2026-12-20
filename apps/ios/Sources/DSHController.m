@@ -38,6 +38,11 @@ static NSString *const Connection = @"dshConnection";
     return _cover.hidden && _colors ? _colors.statusBarStyle : UIStatusBarStyleDefault;
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [_colors layoutBands];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = DSHPageColors.loadingBackground;
@@ -371,6 +376,11 @@ static NSString *const Connection = @"dshConnection";
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
     if (_reloadPending || message.webView != _browser || !message.frameInfo.mainFrame ||
         !DSHIsOrigin(message.frameInfo.request.URL, _entry.port)) return;
+    if ([message.body isKindOfClass:NSDictionary.class]) {
+        id bands = message.body[@"bands"];
+        if ([bands isKindOfClass:NSArray.class]) [_colors applySidebarBands:bands];
+        return;
+    }
     NSArray *state = message.body;
     if (![state isKindOfClass:NSArray.class] || state.count != 3) return;
     for (id value in state) if (![value isKindOfClass:NSNumber.class]) return;
@@ -428,6 +438,7 @@ static NSString *const Connection = @"dshConnection";
     }
     _loaded = _mounted = _connected = _picker = NO;
     [self discardPopup];
+    [_colors applySidebarBands:@[]];
     _reloadPending = YES;
     [self showLoading];
     [self record:@"recovering" code:code];

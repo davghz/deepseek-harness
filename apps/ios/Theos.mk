@@ -34,7 +34,7 @@ endif
 APPLICATION_NAME := DeepSeekHarness
 DeepSeekHarness_FILES := $(wildcard Sources/*.m)
 DeepSeekHarness_CFLAGS := -fobjc-arc -fblocks -Wall -Wextra -Wno-unused-parameter
-DeepSeekHarness_FRAMEWORKS := Foundation UIKit WebKit
+DeepSeekHarness_FRAMEWORKS := Foundation UIKit WebKit CoreGraphics
 DeepSeekHarness_CODESIGN_FLAGS := -Icom.davghz.deepseekharness -Cadhoc -Sentitlements.plist
 DeepSeekHarness_LDFLAGS := -Wl,-no_uuid
 DeepSeekHarness_RESOURCE_DIRS := Resources
@@ -63,5 +63,5 @@ build/Runtime/dsh-pty: Helpers/pty.c
 
 build/picker-test: tests/picker.m Sources/DSHHost.m Sources/DSHHost.h Sources/DSHPageColors.m Sources/DSHPageColors.h
 	@mkdir -p build
-	$(TARGET_CC) $(HOST_FLAGS) tests/picker.m Sources/DSHHost.m Sources/DSHPageColors.m -framework Foundation -framework WebKit -framework UIKit -o $@
+	$(TARGET_CC) $(HOST_FLAGS) tests/picker.m Sources/DSHHost.m Sources/DSHPageColors.m -framework Foundation -framework WebKit -framework UIKit -framework CoreGraphics -o $@
 	ldid -S $@

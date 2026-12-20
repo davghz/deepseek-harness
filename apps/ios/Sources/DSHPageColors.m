@@ -4,6 +4,9 @@ static char ThemeColorContext;
 
 @implementation DSHPageColors {
     WKWebView *_browser;
+    UIView *_shade;
+    UIView *_sidebar;
+    CGFloat _fraction;
     __weak UIViewController *_controller;
 }
 
@@ -29,6 +32,7 @@ static char ThemeColorContext;
 }
 
 - (void)dealloc {
+    [_shade removeFromSuperview];
     [_browser removeObserver:self forKeyPath:@"themeColor" context:&ThemeColorContext];
 }
 
@@ -45,6 +49,41 @@ static char ThemeColorContext;
     _browser.backgroundColor = color;
     _browser.scrollView.backgroundColor = color;
     [_controller setNeedsStatusBarAppearanceUpdate];
+}
+
+- (void)applySidebarBands:(NSArray *)bands {
+    if (!bands.count) {
+        _fraction = 0;
+        _shade.hidden = YES;
+        return;
+    }
+    if (bands.count != 8) return;
+    CGFloat values[8];
+    for (NSUInteger i = 0; i < bands.count; i++) {
+        if (![bands[i] isKindOfClass:NSNumber.class]) return;
+        double v = [bands[i] doubleValue];
+        if (!isfinite(v) || v < 0 || v > 1) return;
+        values[i] = v;
+    }
+    if (!_shade) {
+        _shade = [UIView new];
+        _shade.userInteractionEnabled = NO;
+        _sidebar = [UIView new];
+        [_shade addSubview:_sidebar];
+        [_controller.view insertSubview:_shade atIndex:0];
+    }
+    _fraction = values[0];
+    _shade.backgroundColor = [UIColor colorWithRed:values[4] green:values[5] blue:values[6] alpha:values[7]];
+    _sidebar.backgroundColor = [UIColor colorWithRed:values[1] green:values[2] blue:values[3] alpha:1];
+    _shade.hidden = NO;
+    [self layoutBands];
+}
+
+- (void)layoutBands {
+    if (!_fraction) return;
+    _shade.frame = _controller.view.bounds;
+    CGFloat boundary = CGRectGetMinX(_browser.frame) + CGRectGetWidth(_browser.frame) * _fraction;
+    _sidebar.frame = CGRectMake(0, 0, boundary, CGRectGetHeight(_shade.bounds));
 }
 
 - (UIStatusBarStyle)statusBarStyle {

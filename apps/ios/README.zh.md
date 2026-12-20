@@ -38,10 +38,10 @@ make test-package
 
 ```sh
 (cd packages && sha256sum -c SHA256SUMS)
-sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-10_iphoneos-arm64.deb
+sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-11_iphoneos-arm64.deb
 ```
 
-如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-10)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-10_iphoneos-arm64.deb` 安装下载的软件包。
+如果从[发布页](https://github.com/davghz/deepseek-harness/releases/tag/ios-v0.3.0-rc.4-11)下载，请将两个文件保存到同一目录，并在该目录中执行 `sha256sum -c SHA256SUMS`。GitHub 会把本地文件名中的波浪号替换为点。校验通过后，执行 `sudo dpkg -i com.davghz.deepseekharness_0.3.0.rc.4-11_iphoneos-arm64.deb` 安装下载的软件包。
 
 <a id="usage"></a>
 ## 使用应用
@@ -50,7 +50,7 @@ sudo dpkg -i packages/com.davghz.deepseekharness_0.3.0~rc.4-10_iphoneos-arm64.de
 
 首次启动时，Harness 会将应用已有的 `~/Workspace` 目录用作默认工作区。应用将会话保存在 `/var/mobile/Library/Application Support/DeepSeekHarness/.dsh`。命令行工具 `/var/jb/usr/bin/dsh` 默认使用 `$HOME/.dsh`，可通过 `DSH_HOME` 指定其他目录。
 
-状态栏和主屏幕指示条后面的背景随应用主题变化，操作控件保留在安全区域内。
+聊天背景延伸到状态栏和主屏幕指示条后方。打开侧边栏后，侧边栏的底色和变暗的聊天背景都会延伸到屏幕上下边缘。操作控件仍位于安全区域内。
 
 打开工作区，新建或继续一个会话。在聊天输入框中轻点当前模型名称或**请选择模型**。如果先弹出菜单，请轻点**模型**。从列表中选择所需的模型。也可以在输入框中键入 `/model`，再轻点建议列表中的**模型**。如需配置提供商，请打开**设置 → 模型**。
 
@@ -78,7 +78,7 @@ make test-host OFFLINE=1
 make test-installed
 ```
 
-在装有 Theos 的手机上运行 `make test-picker`，即可在 WebKit 中打开临时 Web 配置。测试会检查首次启动、旧版 Claude 设置、模型名称是否可见、Claude 选项能否选中以及浅色和深色主题下的安全区域背景，不会发送提示。
+在装有 Theos 的手机上运行 `make test-picker`，即可在 WebKit 中打开临时 Web 配置。测试会检查首次启动、旧版 Claude 设置、模型名称是否可见、Claude 选项能否选中以及浅色和深色主题下打开和关闭侧边栏时的安全区域背景，不会发送提示。
 
 如果两个命令都已登录，运行 `make test-logins` 会向每个提供商分别发送一条纯文本提示和一条带测试图片的提示。测试会检查返回的工具调用请求，不会执行该工具。此检查会占用账号额度，可能产生费用。
 

@@ -4,5 +4,7 @@
 @interface DSHPageColors : NSObject
 + (UIColor *)loadingBackground;
 - (instancetype)initWithBrowser:(WKWebView *)browser controller:(UIViewController *)controller;
+- (void)applySidebarBands:(NSArray *)bands;
+- (void)layoutBands;
 @property(nonatomic, readonly) UIStatusBarStyle statusBarStyle;
 @end
